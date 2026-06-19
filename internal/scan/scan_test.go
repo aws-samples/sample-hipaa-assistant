@@ -60,8 +60,43 @@ func TestPathsSingleFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Paths: %v", err)
 	}
-	if len(results) != 1 || len(results[0].Findings) == 0 {
-		t.Errorf("expected findings for the single file, got %v", results)
+	var resourceFindings, accountFindings int
+	for _, r := range results {
+		if r.Path == AccountScope {
+			accountFindings += len(r.Findings)
+		} else {
+			resourceFindings += len(r.Findings)
+		}
+	}
+	if resourceFindings == 0 {
+		t.Error("expected a resource-level finding (unencrypted bucket)")
+	}
+	if accountFindings == 0 {
+		t.Error("expected an account-level finding (no CloudTrail)")
+	}
+}
+
+// Account-level findings (the audit-controls check) are deduplicated across all
+// scanned files into a single AccountScope result, so scan, report, and the
+// machine formats all agree.
+func TestPathsDeduplicatesAccountLevelFindings(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.json", cfnGaps)
+	write(t, dir, "b.json", cfnGaps)
+	write(t, dir, "c.json", cfnGaps)
+
+	results, err := Paths([]string{dir})
+	if err != nil {
+		t.Fatalf("Paths: %v", err)
+	}
+	account := 0
+	for _, r := range results {
+		if r.Path == AccountScope {
+			account = len(r.Findings)
+		}
+	}
+	if account != 1 {
+		t.Errorf("expected the account-level audit finding deduplicated to 1 across 3 files, got %d", account)
 	}
 }
 

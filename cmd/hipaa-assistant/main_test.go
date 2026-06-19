@@ -34,29 +34,27 @@ func captureStdout(t *testing.T, fn func()) string {
 	return string(data)
 }
 
-// An account-level finding (the audit-controls check) repeated across many
-// scanned files is collapsed to a single "Account-level" entry, not printed
-// once per file.
-func TestPrintScanTextCollapsesAccountLevelFindings(t *testing.T) {
-	audit := iac.Finding{Resource: iac.TemplateScope, Citation: "164.312(b)", Issue: "No AWS::CloudTrail::Trail is defined.", Remediation: "Configure a trail."}
+// printScanText renders the canonical scan.Paths shape: resource findings per
+// file, and the AccountScope result under one "Account-level" heading.
+func TestPrintScanTextRendersAccountAndResourceFindings(t *testing.T) {
 	results := []scan.Result{
 		{Path: "a.json", Findings: []iac.Finding{
 			{Resource: "Bucket", Type: "AWS::S3::Bucket", Citation: "164.312(a)(2)(iv)", Issue: "unencrypted", Remediation: "encrypt"},
-			audit,
 		}},
-		{Path: "b.json", Findings: []iac.Finding{audit}},
-		{Path: "c.json", Findings: []iac.Finding{audit}},
+		{Path: scan.AccountScope, Findings: []iac.Finding{
+			{Resource: iac.TemplateScope, Citation: "164.312(b)", Issue: "No AWS::CloudTrail::Trail is defined.", Remediation: "Configure a trail."},
+		}},
 	}
 	out := captureStdout(t, func() { printScanText(results, false) })
 
-	if n := strings.Count(out, "No AWS::CloudTrail::Trail is defined."); n != 1 {
-		t.Errorf("account-level audit finding appeared %d times, want 1\n%s", n, out)
-	}
 	if !strings.Contains(out, "Account-level") {
 		t.Errorf("expected an Account-level section\n%s", out)
 	}
 	if !strings.Contains(out, "1 on resources, 1 account-level") {
 		t.Errorf("summary should report 1 resource + 1 account-level finding\n%s", out)
+	}
+	if n := strings.Count(out, "No AWS::CloudTrail::Trail is defined."); n != 1 {
+		t.Errorf("account-level finding appeared %d times, want 1\n%s", n, out)
 	}
 }
 

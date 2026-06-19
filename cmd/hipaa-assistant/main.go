@@ -159,55 +159,40 @@ func scanHasFindings(results []scan.Result) bool {
 	return false
 }
 
-// printScanText renders scan results: a summary line, resource-level findings
-// grouped by file, then account-level findings (for example audit controls)
-// collapsed to one entry each. Returns whether any findings were present.
+// printScanText renders the canonical scan.Paths results: a summary line,
+// resource findings grouped by file, then the account-level findings (already
+// deduplicated by scan.Paths) under one heading. Returns whether any findings
+// were present.
 func printScanText(results []scan.Result, verbose bool) bool {
 	fmt.Println(disclaimer)
 
-	type fileGroup struct {
-		path     string
-		findings []iac.Finding
-	}
-	var files []fileGroup
+	var files []scan.Result
 	var account []iac.Finding
-	accountSeen := map[string]bool{}
-	resourceCount, accountCount := 0, 0
-
+	resourceCount := 0
 	for _, r := range results {
-		var resourceLevel []iac.Finding
-		for _, f := range r.Findings {
-			if f.Resource == iac.TemplateScope {
-				if key := f.Citation + "|" + f.Issue; !accountSeen[key] {
-					accountSeen[key] = true
-					account = append(account, f)
-					accountCount++
-				}
-				continue
-			}
-			resourceLevel = append(resourceLevel, f)
-			resourceCount++
+		if r.Path == scan.AccountScope {
+			account = r.Findings
+			continue
 		}
-		if len(resourceLevel) > 0 {
-			files = append(files, fileGroup{r.Path, resourceLevel})
-		}
+		files = append(files, r)
+		resourceCount += len(r.Findings)
 	}
 
-	if resourceCount+accountCount == 0 {
+	if resourceCount+len(account) == 0 {
 		fmt.Println("\nNo potential HIPAA Security Rule issues found. This is not a guarantee of compliance.")
 		fmt.Println("\n" + catalog.BAAReminder)
 		return false
 	}
 
 	fmt.Printf("\n%d potential issue(s) across %d file(s): %d on resources, %d account-level.\n",
-		resourceCount+accountCount, len(results), resourceCount, accountCount)
+		resourceCount+len(account), len(files), resourceCount, len(account))
 	if !verbose {
 		fmt.Println("Re-run with --verbose for full remediation and citation links, or `hipaa-assistant report <path>` for a shareable document.")
 	}
 
 	for _, g := range files {
-		fmt.Printf("\n%s\n", g.path)
-		for _, f := range g.findings {
+		fmt.Printf("\n%s\n", g.Path)
+		for _, f := range g.Findings {
 			printFinding(f, verbose)
 		}
 	}
@@ -308,9 +293,12 @@ func reportItems(results []scan.Result) []report.Item {
 	var items []report.Item
 	for _, result := range results {
 		for _, f := range result.Findings {
-			source := result.Path + ": " + f.Resource
-			if f.Type != "" {
-				source += " (" + f.Type + ")"
+			source := "Account-level"
+			if result.Path != scan.AccountScope {
+				source = result.Path + ": " + f.Resource
+				if f.Type != "" {
+					source += " (" + f.Type + ")"
+				}
 			}
 			items = append(items, report.Item{
 				Source:      source,

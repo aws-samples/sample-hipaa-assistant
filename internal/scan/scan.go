@@ -33,17 +33,27 @@ type file struct {
 	explicit bool
 }
 
-// Paths scans the given files and directories and returns, for each file that
-// produced findings, its path and findings. A directory-walked file that does
-// not parse as IaC is skipped; an explicitly named file that does not parse is
-// returned as an error, so a typo'd template can never look like a clean pass.
-// Findings are advisory and cited; this never determines compliance.
+// AccountScope is the Result.Path used for account-level findings (for example
+// audit controls) that Paths has deduplicated across all scanned files. Every
+// consumer — text, JSON, SARIF, and the report — reads the same Paths output,
+// so they agree on what was found.
+const AccountScope = "(account-level)"
+
+// Paths scans the given files and directories and returns, for each file, its
+// resource-level findings, plus a single trailing Result (path AccountScope)
+// holding account-level findings deduplicated across all files. A
+// directory-walked file that does not parse as IaC is skipped; an explicitly
+// named file that does not parse is returned as an error, so a typo'd template
+// can never look like a clean pass. Findings are advisory and cited; this never
+// determines compliance.
 func Paths(paths []string) ([]Result, error) {
 	files, err := gather(paths)
 	if err != nil {
 		return nil, err
 	}
 	var results []Result
+	var account []iac.Finding
+	accountSeen := map[string]bool{}
 	for _, f := range files {
 		data, err := os.ReadFile(f.path)
 		if err != nil {
@@ -56,9 +66,23 @@ func Paths(paths []string) ([]Result, error) {
 			}
 			continue // discovered file, not parseable as IaC; skip
 		}
-		if len(findings) > 0 {
-			results = append(results, Result{Path: f.path, Findings: findings})
+		var resourceLevel []iac.Finding
+		for _, fd := range findings {
+			if fd.Resource == iac.TemplateScope {
+				if key := fd.Citation + "|" + fd.Issue; !accountSeen[key] {
+					accountSeen[key] = true
+					account = append(account, fd)
+				}
+				continue
+			}
+			resourceLevel = append(resourceLevel, fd)
 		}
+		if len(resourceLevel) > 0 {
+			results = append(results, Result{Path: f.path, Findings: resourceLevel})
+		}
+	}
+	if len(account) > 0 {
+		results = append(results, Result{Path: AccountScope, Findings: account})
 	}
 	return results, nil
 }
