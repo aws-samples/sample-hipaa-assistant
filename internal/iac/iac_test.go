@@ -376,6 +376,28 @@ func TestTemplateChecks(t *testing.T) {
 	}
 }
 
+// Services that are HIPAA-eligible but whose CloudFormation namespace differs
+// from the marketing name (or were simply missing) must not be flagged.
+func TestEligibleServicesNotFlagged(t *testing.T) {
+	for _, resourceType := range []string{
+		"AWS::AmazonMQ::Broker",                // Amazon MQ (namespace AmazonMQ, not MQ)
+		"AWS::Cassandra::Table",                // Amazon Keyspaces (namespace Cassandra)
+		"AWS::AppSync::GraphQLApi",             // AWS AppSync
+		"AWS::Lex::Bot",                        // Amazon Lex
+		"AWS::MWAA::Environment",               // Managed Workflows for Apache Airflow
+		"AWS::IoT::Thing",                      // AWS IoT Core
+		"AWS::KinesisAnalyticsV2::Application", // Managed Service for Apache Flink
+		"AWS::ResilienceHub::App",              // AWS Resilience Hub
+	} {
+		cfn := `{"Resources":{"R":{"Type":"` + resourceType + `","Properties":{}},"Trail":{"Type":"AWS::CloudTrail::Trail"}}}`
+		for _, f := range scanCFN(t, cfn) {
+			if f.Citation == "164.308(b)(1)" {
+				t.Errorf("%s is HIPAA-eligible and must not be flagged, got %q", resourceType, f.Issue)
+			}
+		}
+	}
+}
+
 func TestEligibilityOneFindingPerService(t *testing.T) {
 	const cfn = `{"Resources":{"A":{"Type":"AWS::SimpleDB::Domain"},"B":{"Type":"AWS::SimpleDB::Domain"},"Trail":{"Type":"AWS::CloudTrail::Trail"}}}`
 	count := 0

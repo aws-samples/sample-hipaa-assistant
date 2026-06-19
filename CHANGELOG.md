@@ -21,6 +21,11 @@ which are the things a new version delivers.
   same CloudTrail finding N times). `--verbose` shows the full detail.
 
 ### Fixed
+- Reconciled the HIPAA-eligible service list against the AWS HIPAA Eligible Services Reference (last updated
+  2026-05-22), adding ~45 missing services that have CloudFormation resource types. This includes two
+  namespace fixes where the CloudFormation namespace differs from the service name: Amazon MQ
+  (`AWS::AmazonMQ::*`, not `MQ`) and Amazon Keyspaces (`AWS::Cassandra::*`, not `Keyspaces`), which were
+  therefore never matching and would have been wrongly flagged.
 - `AWS::CDK::Metadata` is no longer flagged by the service-eligibility check. It is a synthetic construct CDK
   emits on every synthesized template, so it produced a false "service CDK not HIPAA-eligible" finding once
   per stack (for example 13 times on a multi-stack CDK app).

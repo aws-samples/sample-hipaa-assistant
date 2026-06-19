@@ -123,10 +123,11 @@ func auditTrailCheck(trailType string) func([]Resource) []Finding {
 
 // hipaaEligibleServices is the set of AWS service namespaces (the "S3" in
 // "AWS::S3::Bucket") that this tool recognizes as HIPAA-eligible per the AWS
-// HIPAA Eligible Services Reference (see catalog control 164.308(b)(1)). The
-// list is curated and dated (refreshed 2026-06; verify against the live
-// reference). The eligibility finding is advisory ("verify"), so an omission
-// prompts a harmless re-check rather than a false assertion of non-eligibility.
+// HIPAA Eligible Services Reference (see catalog control 164.308(b)(1)). It is
+// reconciled 2026-06-19 against that reference (last updated 2026-05-22); verify
+// against the live reference, which is the authority. The eligibility finding is
+// advisory ("verify"), so an omission prompts a harmless re-check rather than a
+// false assertion of non-eligibility.
 var hipaaEligibleServices = map[string]bool{
 	// Storage and databases
 	"S3": true, "RDS": true, "DynamoDB": true, "EFS": true, "FSx": true, "Backup": true,
@@ -161,6 +162,23 @@ var hipaaEligibleServices = map[string]bool{
 	// End-user computing and developer tools
 	"WorkSpaces": true, "AppStream": true, "CodeBuild": true, "CodePipeline": true,
 	"CodeCommit": true, "CodeDeploy": true, "CodeArtifact": true,
+	// Reconciled 2026-06-19 against the AWS HIPAA Eligible Services Reference
+	// (last updated 2026-05-22). The CloudFormation namespace can differ from
+	// the service's marketing name — e.g. Amazon MQ is AWS::AmazonMQ::* and
+	// Amazon Keyspaces is AWS::Cassandra::* — so both forms are included.
+	"Amplify": true, "AppSync": true, "AppMesh": true, "AppFabric": true,
+	"Cloud9": true, "ServiceDiscovery": true, "CloudHSM": true, "Detective": true,
+	"DirectoryService": true, "SSO": true, "InspectorV2": true, "RAM": true,
+	"ResilienceHub": true, "FIS": true, "FMS": true, "WAF": true, "WAFRegional": true,
+	"VerifiedPermissions": true, "ControlTower": true, "ResourceExplorer2": true,
+	"Route53RecoveryControl": true, "Route53RecoveryReadiness": true, "Outposts": true,
+	"AmazonMQ": true, "Cassandra": true, "DataBrew": true, "KinesisAnalyticsV2": true,
+	"KinesisVideo": true, "CleanRooms": true, "DataExchange": true, "EntityResolution": true,
+	"DevOpsGuru": true, "APS": true, "MWAA": true, "QBusiness": true, "ACMPCA": true,
+	"B2BI": true, "M2": true, "PCS": true, "Lex": true, "Location": true,
+	"MediaConnect": true, "MediaConvert": true, "MediaLive": true,
+	"IoT": true, "IoTEvents": true, "IoTSiteWise": true, "Greengrass": true,
+	"GreengrassV2": true, "Chime": true, "ChimeSDKMediaPipelines": true, "ChimeSDKVoice": true,
 }
 
 // nonServiceResourceTypes are synthetic CloudFormation/CDK constructs that do
