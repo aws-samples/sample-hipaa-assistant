@@ -22,3 +22,6 @@ coverage.*
 # Internal build/working notes and drafts (kept local, not published)
 .kiro/
 docs/blog/
+
+# Stray screenshot/verification artifacts
+arch-check.png
