@@ -26,10 +26,17 @@ and AWS Security Hub for continuous, live coverage of deployed resources.
 
 ### Install
 
-With Go 1.26+ (make sure `$(go env GOPATH)/bin` is on your `PATH`):
+With Go 1.26+:
 
 ```sh
 go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
+```
+
+This installs to `$(go env GOPATH)/bin` (usually `~/go/bin`). Go does not add that to your `PATH`, so if
+`hipaa-assistant` is "not found", add it once (macOS/Linux with zsh — use `~/.bashrc` for bash):
+
+```sh
+echo 'export PATH="$HOME/go/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 ```
 
 ### Scan
@@ -80,7 +87,7 @@ cd sample-hipaa-assistant
 go build -o hipaa-assistant ./cmd/hipaa-assistant
 ./hipaa-assistant scan path/to/template.yaml
 
-# ...or build straight into your Go bin so `hipaa-assistant` is on your PATH (no sudo)
+# ...or build straight into your Go bin so `hipaa-assistant` is on your PATH
 go build -o "$(go env GOPATH)/bin/hipaa-assistant" ./cmd/hipaa-assistant
 ```
 
