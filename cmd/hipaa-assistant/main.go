@@ -202,7 +202,7 @@ func printScanText(results []scan.Result, verbose bool) bool {
 	fmt.Printf("\n%d potential issue(s) across %d file(s): %d on resources, %d account-level.\n",
 		resourceCount+accountCount, len(results), resourceCount, accountCount)
 	if !verbose {
-		fmt.Println("Re-run with --verbose for remediation and the citation link, or `report` for a full document.")
+		fmt.Println("Re-run with --verbose for full remediation and citation links, or `hipaa-assistant report <path>` for a shareable document.")
 	}
 
 	for _, g := range files {
