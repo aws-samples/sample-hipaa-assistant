@@ -9,6 +9,15 @@ which are the things a new version delivers.
 
 ## [Unreleased]
 
+### Fixed
+- `AWS::CDK::Metadata` is no longer flagged by the service-eligibility check. It is a synthetic construct CDK
+  emits on every synthesized template, so it produced a false "service CDK not HIPAA-eligible" finding once
+  per stack (for example 13 times on a multi-stack CDK app).
+- Amazon OpenSearch Serverless is now recognized as HIPAA-eligible (it was missing from the list, so
+  `AWS::OpenSearchServerless::*` resources were wrongly flagged as "not recognized").
+- The `scan` Verify link now deep-links to the exact CFR paragraph (for example
+  `section-164.312#p-164.312(b)`) instead of the top of the section, using eCFR's `#p-<citation>` anchor.
+
 ### Changed
 - `review_code` is now assistant-driven and tool-grounded, matching `review_architecture`: the tool returns
   the cited HIPAA concerns and verbatim CFR to check, and the AI assistant performs the code analysis
