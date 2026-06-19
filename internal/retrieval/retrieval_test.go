@@ -3,7 +3,7 @@ package retrieval
 import (
 	"testing"
 
-	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
+	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/catalog"
 )
 
 func newRetriever() *LexicalRetriever { return NewLexical(catalog.Controls()) }

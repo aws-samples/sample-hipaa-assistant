@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
+	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/catalog"
 )
 
 // Result is a matched control and its relevance score (count of distinct query

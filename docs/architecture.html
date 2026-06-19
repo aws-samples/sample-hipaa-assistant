@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  hipaa-agent architecture. Self-contained, no dependencies. Open in any browser.
+  hipaa-advisor architecture. Self-contained, no dependencies. Open in any browser.
   A boxes-and-arrows diagram: authoritative sources -> grounded core -> surfaces -> people.
   Keep current as components change.
 -->
@@ -8,7 +8,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hipaa-agent architecture</title>
+<title>HIPAA Advisor architecture</title>
 <style>
   body {
     margin: 0; padding: 28px; background: #fff; color: #1c2733;
@@ -36,10 +36,10 @@
 </style>
 </head>
 <body>
-  <h1>hipaa-agent &mdash; architecture</h1>
+  <h1>HIPAA Advisor &mdash; architecture</h1>
   <p class="sub">Authoritative sources &rarr; grounded core &rarr; surfaces &rarr; people. Cited, never a guarantee.</p>
 
-  <svg viewBox="0 0 1140 340" role="img" aria-label="hipaa-agent architecture diagram">
+  <svg viewBox="0 0 1140 340" role="img" aria-label="hipaa-advisor architecture diagram">
     <defs>
       <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
         <path d="M0,0 L10,5 L0,10 z" fill="#8b97a3"/>
@@ -61,7 +61,7 @@
 
     <!-- grounded core container -->
     <rect class="core" x="258" y="34" width="448" height="252" rx="10"/>
-    <text class="corelabel" x="272" y="54">hipaa-agent &middot; grounded core (Go)</text>
+    <text class="corelabel" x="272" y="54">hipaa-advisor &middot; grounded core (Go)</text>
 
     <rect class="box" x="274" y="68" width="132" height="56" rx="7"/>
     <text class="t" x="340" y="92">cfr</text>
@@ -112,7 +112,7 @@
     <path class="edge" d="M900,205 L950,214" marker-end="url(#arr)"/>
     <text class="lbl" x="925" y="200">report</text>
 
-    <text class="lbl" x="825" y="270">Your assistant does the reasoning; hipaa-agent supplies cited grounding.</text>
+    <text class="lbl" x="825" y="270">Your assistant does the reasoning; hipaa-advisor supplies cited grounding.</text>
   </svg>
 
   <div class="principle">

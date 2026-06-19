@@ -1,8 +1,8 @@
-# hipaa-agent
+# HIPAA Advisor
 
 CFR-grounded HIPAA compliance guidance for healthcare and life-sciences startups building on AWS.
 
-`hipaa-agent` meets developers, AWS Solutions Architects, and compliance officers where they already
+`hipaa-advisor` meets developers, AWS Solutions Architects, and compliance officers where they already
 work and answers two questions with evidence: **"what does the HIPAA Security Rule actually require,
 and how does that map to my AWS architecture?"** and **"would this change introduce a HIPAA compliance
 risk?"** Every answer is tied to verbatim Code of Federal Regulations text pulled live from the
@@ -22,7 +22,7 @@ get the HIPAA Security Rule right on AWS. The hard part is translating the regul
 ("addressable" vs "required," "reasonable and appropriate," all terms from the rule itself) into a
 specific AWS architecture and configuration.
 
-`hipaa-agent` helps by connecting the regulation to the architecture to a concrete action. It answers
+`hipaa-advisor` helps by connecting the regulation to the architecture to a concrete action. It answers
 what the Security Rule requires, grounded in verbatim CFR with a citation, version date, and source URL
 you can verify; maps that requirement to the AWS services that implement it; and checks your
 infrastructure-as-code early, flagging potential issues with concrete remediation. It runs in the AI
@@ -40,7 +40,7 @@ eCFR (live) + interpretation corpus  ->  grounded core (Go)  ->  MCP server / re
 - **Deterministic, citation-exact retrieval.** For legal text you want exact, traceable, reproducible
   retrieval, not fuzzy similarity. The core returns real regulation text or nothing.
 - **Bring your own assistant.** Your existing AI assistant (Kiro, Amazon Q, Claude, Cline) is the
-  reasoning layer; `hipaa-agent` ships no model, so it costs nothing to run and keeps a small,
+  reasoning layer; `hipaa-advisor` ships no model, so it costs nothing to run and keeps a small,
   auditable surface. The assistant calls the tools; the tools enforce the citations.
 - **Self-grounding output.** Reports carry the verbatim CFR text and citations inline, so a compliance
   officer can read them directly or paste them into any LLM without the grounding being lost.
@@ -71,7 +71,7 @@ the part that is technically actionable on AWS. Scope widens in later iterations
 Build the binary and point any MCP-capable assistant (Kiro, Amazon Q, Claude, Cline) at it:
 
 ```sh
-go build -o hipaa-agent ./cmd/hipaa-agent
+go build -o hipaa-advisor ./cmd/hipaa-advisor
 ```
 
 Add it to your assistant's MCP configuration:
@@ -79,7 +79,7 @@ Add it to your assistant's MCP configuration:
 ```json
 {
   "mcpServers": {
-    "hipaa-agent": { "command": "/path/to/hipaa-agent", "args": ["mcp"] }
+    "hipaa-advisor": { "command": "/path/to/hipaa-advisor", "args": ["mcp"] }
   }
 }
 ```
@@ -108,7 +108,7 @@ compliant. The tool never sees the image; your assistant's vision extracts the c
 ## Review live posture
 
 To review resources already deployed in an account, gather their configuration read-only (for example
-with the AWS MCP Server) and ask your assistant to call `review_posture`. `hipaa-agent` runs the same
+with the AWS MCP Server) and ask your assistant to call `review_posture`. `hipaa-advisor` runs the same
 cited rules over the live resources and **never handles your credentials**: the gathering stays in your
 assistant under your own IAM, ideally restricted to read-only.
 
@@ -118,7 +118,7 @@ Scan a CloudFormation template for potential HIPAA Security Rule issues, either 
 tool in your assistant or headless from the CLI:
 
 ```sh
-hipaa-agent scan template.json
+hipaa-advisor scan template.json
 ```
 
 Each finding is advisory and cited to a control, with concrete remediation and the Required vs
@@ -135,17 +135,17 @@ Pre-commit (using [pre-commit](https://pre-commit.com)), which passes only the c
 ```yaml
 # .pre-commit-config.yaml
 repos:
-  - repo: https://gitlab.aws.dev/lralic/hipaa-agent
+  - repo: https://gitlab.aws.dev/lralic/sample-hipaa-advisor
     rev: v0.1.0
     hooks:
-      - id: hipaa-agent
+      - id: hipaa-advisor
 ```
 
 CI gate (example step):
 
 ```sh
-go install gitlab.aws.dev/lralic/hipaa-agent/cmd/hipaa-agent@latest
-hipaa-agent scan --fail-on-findings infra/
+go install gitlab.aws.dev/lralic/sample-hipaa-advisor/cmd/hipaa-advisor@latest
+hipaa-advisor scan --fail-on-findings infra/
 ```
 
 Exit codes: `0` no issues (or advisory mode, without the flag); `1` potential issues found with
@@ -159,7 +159,7 @@ remediation, and the verbatim CFR text inline, so it can be read directly or pas
 without losing the grounding.
 
 ```sh
-hipaa-agent report --format html --out report.html infra/   # also: --format md | csv
+hipaa-advisor report --format html --out report.html infra/   # also: --format md | csv
 ```
 
 HTML is a minimal, reading-oriented page with a built-in Download CSV button; Markdown is convenient
@@ -181,8 +181,8 @@ HIPAA_AGENT_LIVE=1 go test ./internal/cfr/   # also verify the live eCFR contrac
   legal currency requires no new release.
 - **Code updates** (control catalog, rules, parsers, scope) ship as tagged releases built by
   [GoReleaser](https://goreleaser.com) with build-provenance attestation. Update with
-  `go install gitlab.aws.dev/lralic/hipaa-agent/cmd/hipaa-agent@latest` or download a release binary,
-  and check your build with `hipaa-agent version`.
+  `go install gitlab.aws.dev/lralic/sample-hipaa-advisor/cmd/hipaa-advisor@latest` or download a release binary,
+  and check your build with `hipaa-advisor version`.
 - **Assistant discovery and updates** will go through the official MCP Registry (a `server.json`
   published with the `mcp-publisher` CLI via GitHub OIDC), the standard channel for MCP servers.
 - An automated test cross-checks the control catalog against the verbatim CFR, so guidance cannot

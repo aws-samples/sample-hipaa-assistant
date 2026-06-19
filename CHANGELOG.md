@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `hipaa-agent` are documented here.
+All notable changes to `hipaa-advisor` are documented here.
 
 The HIPAA regulation text itself is always fetched live from the eCFR API, so it stays current
 **without a release**. Entries below cover code, control-catalog, rule, and scope changes, which are
@@ -15,7 +15,7 @@ the things a new version delivers.
 - MCP server (stdio) with tools `find_controls`, `get_regulation`, and `scan_iac`.
 - Infrastructure-as-code scanning: CloudFormation (JSON and YAML) and Terraform, with advisory,
   cited findings and concrete remediation (including the Required vs Addressable nuance).
-- `hipaa-agent scan` CLI and `hipaa-agent version`.
+- `hipaa-advisor scan` CLI and `hipaa-advisor version`.
 
 ### Notes
 - A credibility audit re-anchored references onto living sources and corrected service mappings.
