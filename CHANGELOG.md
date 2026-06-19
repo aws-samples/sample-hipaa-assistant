@@ -20,6 +20,10 @@ which are the things a new version delivers.
   **§164.312(e)(2)(ii) Encryption** (the impl spec) rather than the bare §164.312(e)(1) standard.
 
 ### Changed
+- The HTML report is now rendered with the standard library `html/template` instead of manual string
+  concatenation with `html.EscapeString`. This gives context-aware auto-escaping (HTML body, attributes, the
+  Source URL in `href`, and the embedded CSV download as a JavaScript string literal), so an untrusted field
+  such as a crafted resource name can never render as live markup. No dependency change; output is unchanged.
 - The MCP server now uses the official Model Context Protocol Go SDK
   (`github.com/modelcontextprotocol/go-sdk`) instead of a hand-rolled JSON-RPC implementation. This removes
   the bespoke protocol/transport code (initialize handshake, tools/list, notification and error handling) in

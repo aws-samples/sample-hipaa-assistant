@@ -117,3 +117,28 @@ func TestEmptyReportIsSafe(t *testing.T) {
 		t.Error("expected a safe empty-report message in html")
 	}
 }
+
+// Untrusted finding fields (for example a crafted resource name) must be
+// escaped by html/template, never rendered as live markup, in both the HTML
+// body and the embedded CSV download literal.
+func TestHTMLEscapesUntrustedFields(t *testing.T) {
+	items := []Item{{
+		Source:      `<script>alert('xss')</script>`,
+		Citation:    "164.312(b)",
+		Issue:       `<img src=x onerror=alert(1)>`,
+		Remediation: "fix",
+	}}
+	out, err := HTML(context.Background(), items, fakeRegs{})
+	if err != nil {
+		t.Fatalf("HTML: %v", err)
+	}
+	if strings.Contains(out, "<script>alert(") {
+		t.Error("raw <script> from a finding field leaked into HTML output")
+	}
+	if strings.Contains(out, "<img src=x onerror") {
+		t.Error("raw <img onerror> from a finding field leaked into HTML output")
+	}
+	if !strings.Contains(out, "&lt;script&gt;") {
+		t.Error("expected the injected payload to be HTML-escaped")
+	}
+}

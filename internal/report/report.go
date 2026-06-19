@@ -10,9 +10,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/csv"
-	"encoding/json"
 	"fmt"
-	"html"
+	"html/template"
 	"sort"
 	"strings"
 	"time"
@@ -148,82 +147,133 @@ func CSV(items []Item) (string, error) {
 	return buf.String(), w.Error()
 }
 
+// htmlView is the data model rendered by htmlTemplate.
+type htmlView struct {
+	Disclaimer    string
+	GeneratedLine string
+	BAAReminder   string
+	JourneyNote   string
+	HasItems      bool
+	NumItems      int
+	NumControls   int
+	Controls      []htmlControl
+	Sections      []htmlSection
+	CSVData       string
+}
+
+type htmlControl struct {
+	Citation    string
+	HasControl  bool
+	Label       string
+	Designation string
+	Sources     string
+	Items       []Item
+}
+
+type htmlSection struct {
+	Heading     string
+	Citation    string
+	VersionDate string
+	SourceURL   string
+	Paragraphs  []string
+}
+
+// htmlTemplate renders the report. html/template applies context-aware escaping
+// automatically: every field is HTML-escaped in element/attribute context, the
+// Source URL is URL-filtered in the href, and CSVData is emitted as a safely
+// escaped JavaScript string literal inside the <script> block. CSVData is kept
+// a plain string (not template.JS) precisely so it is escaped, not trusted.
+var htmlTemplate = template.Must(template.New("report").Parse(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
+	`<meta name="viewport" content="width=device-width, initial-scale=1">` +
+	`<title>HIPAA Security Rule guidance report</title><style>` +
+	`*{box-sizing:border-box}body{margin:0 auto;max-width:720px;padding:40px 24px;` +
+	`background:#fff;color:#1c2733;font:16px/1.65 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}` +
+	`h1{font-size:23px;line-height:1.3;margin:0 0 8px;font-weight:600}` +
+	`h2{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#5b6b7b;margin:36px 0 12px;font-weight:600}` +
+	`h3{font-size:16px;margin:24px 0 4px;font-weight:600}` +
+	`p{margin:8px 0}a{color:#2156a5;text-decoration:none}a:hover{text-decoration:underline}` +
+	`.disclaimer{font-size:14px;color:#5b6b7b;border-left:2px solid #d6dde4;padding:2px 0 2px 14px;margin:12px 0}` +
+	`.meta{color:#7a8794;font-size:13px;margin:4px 0}.sources{color:#7a8794;font-size:13px;margin:2px 0 10px}` +
+	`ul{padding-left:20px;margin:8px 0}li{margin:10px 0}` +
+	`blockquote{margin:10px 0;padding:10px 16px;border-left:3px solid #d6dde4;background:#f7f9fb;color:#33424f;border-radius:0 4px 4px 0}` +
+	`.csv{float:right;font:13px inherit;background:transparent;color:#2156a5;border:1px solid #c8d2dc;border-radius:6px;padding:5px 12px;cursor:pointer}` +
+	`.csv:hover{background:#f0f4f8}</style></head><body>` +
+	`<h1>HIPAA Security Rule guidance report</h1>` +
+	`<p class="disclaimer">{{.Disclaimer}}</p>` +
+	`<p class="meta">{{.GeneratedLine}}</p>` +
+	`<p class="disclaimer">{{.BAAReminder}}</p>` +
+	`<p class="disclaimer">{{.JourneyNote}}</p>` +
+	`<button id="downloadCsv" class="csv">Download CSV</button>` +
+	`{{if .HasItems}}` +
+	`<h2>Summary</h2><p>{{.NumItems}} potential item(s) across {{.NumControls}} control(s).</p>` +
+	`<h2>Findings by control</h2>` +
+	`{{range .Controls}}` +
+	`{{if .HasControl}}<h3>{{.Citation}} {{.Label}} ({{.Designation}})</h3><p class="sources">Sources: {{.Sources}}</p>` +
+	`{{else}}<h3>{{.Citation}}</h3>{{end}}` +
+	`<ul>{{range .Items}}<li><strong>{{.Source}}</strong> &mdash; {{.Issue}}<br>Remediation: {{.Remediation}}</li>{{end}}</ul>` +
+	`{{end}}` +
+	`<h2>Verbatim regulation text</h2>` +
+	`{{range .Sections}}` +
+	`<h3>{{.Heading}}</h3><p class="meta">Citation: {{.Citation}} | Version: {{.VersionDate}} | Source: <a href="{{.SourceURL}}">{{.SourceURL}}</a></p>` +
+	`{{range .Paragraphs}}<blockquote>{{.}}</blockquote>{{end}}` +
+	`{{end}}` +
+	`{{else}}<p>No potential issues were reported. This is not a guarantee of compliance.</p>{{end}}` +
+	`<script>const csvData={{.CSVData}};` +
+	`document.getElementById("downloadCsv").addEventListener("click",function(){` +
+	`var blob=new Blob([csvData],{type:"text/csv"});var a=document.createElement("a");` +
+	`a.href=URL.createObjectURL(blob);a.download="hipaa-report.csv";a.click();});</script>` +
+	`</body></html>`))
+
 // HTML renders a self-contained, self-grounding report for viewing, with a
-// client-side Download CSV button (no server required).
+// client-side Download CSV button (no server required). It uses html/template
+// for context-aware auto-escaping.
 func HTML(ctx context.Context, items []Item, regs Regulations) (string, error) {
 	csvData, err := CSV(items)
 	if err != nil {
 		return "", err
 	}
-	csvLiteral, err := json.Marshal(csvData)
-	if err != nil {
-		return "", err
+
+	view := htmlView{
+		Disclaimer:    disclaimer,
+		GeneratedLine: generatedLine(),
+		BAAReminder:   catalog.BAAReminder,
+		JourneyNote:   catalog.JourneyNote,
+		HasItems:      len(items) > 0,
+		CSVData:       csvData,
 	}
 
-	var b strings.Builder
-	b.WriteString(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">`)
-	b.WriteString(`<meta name="viewport" content="width=device-width, initial-scale=1">`)
-	b.WriteString(`<title>HIPAA Security Rule guidance report</title><style>`)
-	b.WriteString(`*{box-sizing:border-box}body{margin:0 auto;max-width:720px;padding:40px 24px;`)
-	b.WriteString(`background:#fff;color:#1c2733;font:16px/1.65 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}`)
-	b.WriteString(`h1{font-size:23px;line-height:1.3;margin:0 0 8px;font-weight:600}`)
-	b.WriteString(`h2{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#5b6b7b;margin:36px 0 12px;font-weight:600}`)
-	b.WriteString(`h3{font-size:16px;margin:24px 0 4px;font-weight:600}`)
-	b.WriteString(`p{margin:8px 0}a{color:#2156a5;text-decoration:none}a:hover{text-decoration:underline}`)
-	b.WriteString(`.disclaimer{font-size:14px;color:#5b6b7b;border-left:2px solid #d6dde4;padding:2px 0 2px 14px;margin:12px 0}`)
-	b.WriteString(`.meta{color:#7a8794;font-size:13px;margin:4px 0}.sources{color:#7a8794;font-size:13px;margin:2px 0 10px}`)
-	b.WriteString(`ul{padding-left:20px;margin:8px 0}li{margin:10px 0}`)
-	b.WriteString(`blockquote{margin:10px 0;padding:10px 16px;border-left:3px solid #d6dde4;background:#f7f9fb;color:#33424f;border-radius:0 4px 4px 0}`)
-	b.WriteString(`.csv{float:right;font:13px inherit;background:transparent;color:#2156a5;border:1px solid #c8d2dc;border-radius:6px;padding:5px 12px;cursor:pointer}`)
-	b.WriteString(`.csv:hover{background:#f0f4f8}</style></head><body>`)
-
-	b.WriteString(`<h1>HIPAA Security Rule guidance report</h1>`)
-	b.WriteString(`<p class="disclaimer">` + html.EscapeString(disclaimer) + `</p>`)
-	b.WriteString(`<p class="meta">` + html.EscapeString(generatedLine()) + `</p>`)
-	b.WriteString(`<p class="disclaimer">` + html.EscapeString(catalog.BAAReminder) + `</p>`)
-	b.WriteString(`<p class="disclaimer">` + html.EscapeString(catalog.JourneyNote) + `</p>`)
-	b.WriteString(`<button id="downloadCsv" class="csv">Download CSV</button>`)
-
-	if len(items) == 0 {
-		b.WriteString(`<p>No potential issues were reported. This is not a guarantee of compliance.</p>`)
-	} else {
+	if view.HasItems {
 		citations, grouped := group(items)
-		fmt.Fprintf(&b, `<h2>Summary</h2><p>%d potential item(s) across %d control(s).</p>`, len(items), len(citations))
-		b.WriteString(`<h2>Findings by control</h2>`)
+		view.NumItems = len(items)
+		view.NumControls = len(citations)
 		for _, citation := range citations {
+			c := htmlControl{Citation: citation, Items: grouped[citation]}
 			if control, ok := catalog.ByCitation(citation); ok {
-				fmt.Fprintf(&b, `<h3>%s %s (%s)</h3>`, html.EscapeString(citation), html.EscapeString(control.Label), html.EscapeString(string(control.Designation)))
-				b.WriteString(`<p class="sources">Sources: ` + html.EscapeString(catalog.FormatSources(control.Sources)) + `</p>`)
-			} else {
-				fmt.Fprintf(&b, `<h3>%s</h3>`, html.EscapeString(citation))
+				c.HasControl = true
+				c.Label = control.Label
+				c.Designation = string(control.Designation)
+				c.Sources = catalog.FormatSources(control.Sources)
 			}
-			b.WriteString("<ul>")
-			for _, item := range grouped[citation] {
-				fmt.Fprintf(&b, `<li><strong>%s</strong> — %s<br>Remediation: %s</li>`,
-					html.EscapeString(item.Source), html.EscapeString(item.Issue), html.EscapeString(item.Remediation))
-			}
-			b.WriteString("</ul>")
+			view.Controls = append(view.Controls, c)
 		}
-
-		b.WriteString(`<h2>Verbatim regulation text</h2>`)
 		for _, section := range citedSections(citations) {
 			sec, err := regs.Section(ctx, section)
 			if err != nil {
 				return "", fmt.Errorf("retrieve %s: %w", section, err)
 			}
-			fmt.Fprintf(&b, `<h3>%s</h3><p class="meta">Citation: %s | Version: %s | Source: <a href="%s">%s</a></p>`,
-				html.EscapeString(sec.Heading), html.EscapeString(sec.Citation), html.EscapeString(sec.VersionDate),
-				html.EscapeString(sec.SourceURL), html.EscapeString(sec.SourceURL))
-			for _, paragraph := range sec.Paragraphs {
-				b.WriteString(`<blockquote>` + html.EscapeString(paragraph) + `</blockquote>`)
-			}
+			view.Sections = append(view.Sections, htmlSection{
+				Heading:     sec.Heading,
+				Citation:    sec.Citation,
+				VersionDate: sec.VersionDate,
+				SourceURL:   sec.SourceURL,
+				Paragraphs:  sec.Paragraphs,
+			})
 		}
 	}
 
-	b.WriteString(`<script>const csvData=` + string(csvLiteral) + `;`)
-	b.WriteString(`document.getElementById("downloadCsv").addEventListener("click",function(){`)
-	b.WriteString(`var blob=new Blob([csvData],{type:"text/csv"});var a=document.createElement("a");`)
-	b.WriteString(`a.href=URL.createObjectURL(blob);a.download="hipaa-report.csv";a.click();});</script>`)
-	b.WriteString(`</body></html>`)
-	return b.String(), nil
+	var buf bytes.Buffer
+	if err := htmlTemplate.Execute(&buf, view); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
 }
