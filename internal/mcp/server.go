@@ -1,0 +1,232 @@
+// Package mcp serves the grounded core to AI assistants over the Model Context
+// Protocol (stdio, JSON-RPC 2.0). It ships no model: the assistant reasons, and
+// these tools supply deterministic, citation-exact grounding. Every tool result
+// states that it is guidance, not legal advice, and carries the citation,
+// version date, and source URL needed to verify it.
+package mcp
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/retrieval"
+)
+
+const (
+	serverName            = "hipaa-agent"
+	serverVersion         = "0.1.0"
+	defaultProtocol       = "2024-11-05"
+	disclaimer            = "Guidance only. This is not legal advice and does not guarantee HIPAA compliance."
+	maxLineBytes          = 1 << 20
+	errMethodNotFound int = -32601
+	errInvalidParams  int = -32602
+)
+
+// Regulations supplies verbatim CFR section text. cfr.Client satisfies it;
+// tests supply a fake so the server is exercised without a network call.
+type Regulations interface {
+	Section(ctx context.Context, section string) (*cfr.Section, error)
+}
+
+// Server answers MCP requests over a reader/writer pair.
+type Server struct {
+	regulations Regulations
+	retriever   retrieval.Retriever
+}
+
+func New(regulations Regulations, retriever retrieval.Retriever) *Server {
+	return &Server{regulations: regulations, retriever: retriever}
+}
+
+type rpcRequest struct {
+	ID     json.RawMessage `json:"id,omitempty"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params,omitempty"`
+}
+
+type rpcResponse struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+// Serve reads newline-delimited JSON-RPC messages until the input closes.
+// Notifications (requests without an id) produce no response.
+func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
+	scanner := bufio.NewScanner(in)
+	scanner.Buffer(make([]byte, 0, 4096), maxLineBytes)
+	encoder := json.NewEncoder(out)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var req rpcRequest
+		if err := json.Unmarshal([]byte(line), &req); err != nil {
+			continue
+		}
+		result, rpcErr := s.dispatch(ctx, req)
+		if len(req.ID) == 0 {
+			continue
+		}
+		if err := encoder.Encode(rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: result, Error: rpcErr}); err != nil {
+			return err
+		}
+	}
+	return scanner.Err()
+}
+
+func (s *Server) dispatch(ctx context.Context, req rpcRequest) (any, *rpcError) {
+	switch req.Method {
+	case "initialize":
+		return s.initialize(req.Params), nil
+	case "tools/list":
+		return map[string]any{"tools": toolDefinitions()}, nil
+	case "tools/call":
+		return s.callTool(ctx, req.Params)
+	case "ping":
+		return map[string]any{}, nil
+	default:
+		return nil, &rpcError{Code: errMethodNotFound, Message: "method not found: " + req.Method}
+	}
+}
+
+func (s *Server) initialize(params json.RawMessage) any {
+	protocol := defaultProtocol
+	var p struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	if json.Unmarshal(params, &p) == nil && p.ProtocolVersion != "" {
+		protocol = p.ProtocolVersion
+	}
+	return map[string]any{
+		"protocolVersion": protocol,
+		"capabilities":    map[string]any{"tools": map[string]any{}},
+		"serverInfo":      map[string]any{"name": serverName, "version": serverVersion},
+	}
+}
+
+func toolDefinitions() []map[string]any {
+	stringArg := func(desc string) map[string]any {
+		return map[string]any{"type": "string", "description": desc}
+	}
+	schema := func(prop string, arg map[string]any) map[string]any {
+		return map[string]any{
+			"type":       "object",
+			"properties": map[string]any{prop: arg},
+			"required":   []string{prop},
+		}
+	}
+	return []map[string]any{
+		{
+			"name":        "find_controls",
+			"description": "Find HIPAA Security Rule controls relevant to a question or AWS topic. Returns matched controls with their AWS service mappings and the verbatim, cited regulation text.",
+			"inputSchema": schema("query", stringArg("Plain-language question or topic, e.g. 'encrypt patient data at rest' or 'audit logging'.")),
+		},
+		{
+			"name":        "get_regulation",
+			"description": "Get the verbatim text of a HIPAA CFR section with its citation, published version date, and source URL.",
+			"inputSchema": schema("section", stringArg("CFR section number, e.g. '164.312'.")),
+		},
+	}
+}
+
+func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rpcError) {
+	var call struct {
+		Name      string `json:"name"`
+		Arguments struct {
+			Query   string `json:"query"`
+			Section string `json:"section"`
+		} `json:"arguments"`
+	}
+	if err := json.Unmarshal(params, &call); err != nil {
+		return nil, &rpcError{Code: errInvalidParams, Message: "invalid tool arguments"}
+	}
+	switch call.Name {
+	case "find_controls":
+		return s.findControls(ctx, call.Arguments.Query), nil
+	case "get_regulation":
+		return s.getRegulation(ctx, call.Arguments.Section), nil
+	default:
+		return nil, &rpcError{Code: errMethodNotFound, Message: "unknown tool: " + call.Name}
+	}
+}
+
+func textResult(text string) map[string]any {
+	return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}}
+}
+
+func errorResult(text string) map[string]any {
+	return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": true}
+}
+
+func (s *Server) getRegulation(ctx context.Context, section string) map[string]any {
+	if strings.TrimSpace(section) == "" {
+		return errorResult("Provide a CFR section, e.g. 164.312.")
+	}
+	sec, err := s.regulations.Section(ctx, section)
+	if err != nil {
+		return errorResult(fmt.Sprintf("Could not retrieve %s: %v", section, err))
+	}
+	return textResult(formatSection(sec))
+}
+
+func (s *Server) findControls(ctx context.Context, query string) map[string]any {
+	if strings.TrimSpace(query) == "" {
+		return errorResult("Provide a question or topic, e.g. 'encrypt data at rest'.")
+	}
+	results := s.retriever.Search(query)
+	if len(results) == 0 {
+		return textResult(disclaimer + "\n\nNo matching HIPAA Security Rule controls found for: " + query)
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\nControls relevant to %q:\n", disclaimer, query)
+	sections := map[string]bool{}
+	for _, r := range results {
+		c := r.Control
+		sections[c.Section] = true
+		fmt.Fprintf(&b, "\n[%s] %s (%s)\n  AWS: %s\n  Guidance: %s\n  Sources: %s\n",
+			c.Citation, c.Label, c.Designation,
+			strings.Join(c.AWSServices, ", "), c.Guidance, formatSources(c.Sources))
+	}
+
+	b.WriteString("\nVerbatim regulation text:\n")
+	for section := range sections {
+		sec, err := s.regulations.Section(ctx, section)
+		if err != nil {
+			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)
+			continue
+		}
+		b.WriteString("\n" + formatSection(sec))
+	}
+	return textResult(b.String())
+}
+
+func formatSection(sec *cfr.Section) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\n%s\nCitation: %s | Version: %s | Source: %s\n\n%s\n",
+		disclaimer, sec.Heading, sec.Citation, sec.VersionDate, sec.SourceURL,
+		strings.Join(sec.Paragraphs, "\n\n"))
+	return b.String()
+}
+
+func formatSources(sources []catalog.Source) string {
+	parts := make([]string, len(sources))
+	for i, s := range sources {
+		parts[i] = fmt.Sprintf("%s (%s)", s.Name, s.URL)
+	}
+	return strings.Join(parts, "; ")
+}

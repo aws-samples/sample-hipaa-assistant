@@ -1,0 +1,192 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/retrieval"
+)
+
+type fakeRegulations struct {
+	section *cfr.Section
+	err     error
+}
+
+func (f fakeRegulations) Section(context.Context, string) (*cfr.Section, error) {
+	return f.section, f.err
+}
+
+func fixtureSection() *cfr.Section {
+	return &cfr.Section{
+		Citation: "45 CFR 164.312",
+		Heading:  "§ 164.312 Technical safeguards.",
+		Paragraphs: []string{
+			"(a)(1) Standard: Access control. Implement technical policies and procedures...",
+			"(iv) Encryption and decryption (Addressable). Implement a mechanism to encrypt and decrypt electronic protected health information.",
+		},
+		VersionDate: "2026-06-17",
+		SourceURL:   "https://www.ecfr.gov/current/title-45/section-164.312",
+	}
+}
+
+func newServer(regs Regulations) *Server {
+	return New(regs, retrieval.NewLexical(catalog.Controls()))
+}
+
+func run(t *testing.T, srv *Server, request string) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	if err := srv.Serve(context.Background(), strings.NewReader(request+"\n"), &out); err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+	return bytes.TrimSpace(out.Bytes())
+}
+
+type toolResponse struct {
+	Result struct {
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+		IsError bool `json:"isError"`
+	} `json:"result"`
+	Error *struct {
+		Code int `json:"code"`
+	} `json:"error"`
+}
+
+func decodeTool(t *testing.T, raw []byte) toolResponse {
+	t.Helper()
+	var resp toolResponse
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		t.Fatalf("decode: %v (raw: %s)", err, raw)
+	}
+	return resp
+}
+
+func toolText(t *testing.T, raw []byte) string {
+	resp := decodeTool(t, raw)
+	if len(resp.Result.Content) == 0 {
+		t.Fatalf("no content in response: %s", raw)
+	}
+	return resp.Result.Content[0].Text
+}
+
+func TestInitializeEchoesProtocolAndServerInfo(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
+	var resp struct {
+		Result struct {
+			ProtocolVersion string `json:"protocolVersion"`
+			ServerInfo      struct {
+				Name string `json:"name"`
+			} `json:"serverInfo"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if resp.Result.ProtocolVersion != "2025-06-18" {
+		t.Errorf("protocolVersion = %q, want the client's 2025-06-18", resp.Result.ProtocolVersion)
+	}
+	if resp.Result.ServerInfo.Name != serverName {
+		t.Errorf("serverInfo.name = %q, want %q", resp.Result.ServerInfo.Name, serverName)
+	}
+}
+
+func TestToolsListHasBothTools(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
+	var resp struct {
+		Result struct {
+			Tools []struct {
+				Name string `json:"name"`
+			} `json:"tools"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	got := map[string]bool{}
+	for _, tool := range resp.Result.Tools {
+		got[tool.Name] = true
+	}
+	if !got["find_controls"] || !got["get_regulation"] {
+		t.Errorf("tools = %v, want find_controls and get_regulation", got)
+	}
+}
+
+func TestGetRegulationReturnsCitedVerbatimText(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_regulation","arguments":{"section":"164.312"}}}`)
+	text := toolText(t, raw)
+	for _, want := range []string{
+		disclaimer,
+		"§ 164.312 Technical safeguards.",
+		"45 CFR 164.312",
+		"2026-06-17",
+		"https://www.ecfr.gov/current/title-45/section-164.312",
+		"Encryption and decryption (Addressable).",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("get_regulation output missing %q", want)
+		}
+	}
+}
+
+func TestFindControlsIsGroundedAndCited(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"find_controls","arguments":{"query":"encrypt patient data at rest"}}}`)
+	text := toolText(t, raw)
+	for _, want := range []string{
+		disclaimer,
+		"[164.312(a)(2)(iv)] Encryption and decryption (Addressable)",
+		"AWS:",
+		"Sources:",
+		"Verbatim regulation text:",
+		"45 CFR 164.312", // grounding pulled inline
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("find_controls output missing %q\n---\n%s", want, text)
+		}
+	}
+}
+
+func TestFindControlsNoMatchStillSafe(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"find_controls","arguments":{"query":"quantum teleportation"}}}`)
+	text := toolText(t, raw)
+	if !strings.Contains(text, disclaimer) || !strings.Contains(text, "No matching") {
+		t.Errorf("expected a safe no-match message, got: %s", text)
+	}
+}
+
+func TestGetRegulationSurfacesRetrievalErrors(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{err: context.DeadlineExceeded}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_regulation","arguments":{"section":"164.312"}}}`)
+	resp := decodeTool(t, raw)
+	if !resp.Result.IsError {
+		t.Error("expected isError=true when retrieval fails")
+	}
+}
+
+func TestNotificationProducesNoResponse(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	if len(raw) != 0 {
+		t.Errorf("notification should produce no response, got: %s", raw)
+	}
+}
+
+func TestUnknownMethodReturnsMethodNotFound(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"does/not/exist"}`)
+	resp := decodeTool(t, raw)
+	if resp.Error == nil || resp.Error.Code != errMethodNotFound {
+		t.Errorf("expected method-not-found error, got: %s", raw)
+	}
+}
