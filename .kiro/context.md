@@ -114,3 +114,17 @@ Sequence: 2a IaC scan (Terraform + CloudFormation) -> 2b diff-aware (pre-commit 
 Scanner architecture: normalize IaC to []Resource{Name,Type,Properties} -> parser-agnostic cited
 rules -> []Finding. Parsers are pluggable so adding CFN-YAML/Terraform doesn't touch rules.
 First increment: CFN JSON (zero deps) + starter rules; then CFN YAML (yaml.v3) + Terraform (hcl/v2).
+
+## AWS MCP Server GA (researched 2026-06-18) and its bearing on iteration 3
+AWS MCP Server (GA 2026-05-06, Agent Toolkit for AWS) = managed remote MCP giving agents authenticated
+AWS access: call_aws (15k+ APIs via IAM), search/read_documentation (no auth), run_script (sandboxed
+Python over AWS APIs, IAM-scoped, no network/fs), Skills. IAM/SigV4 via mcp-proxy-for-aws; restrict
+agent to READ-ONLY via IAM/SCP; CloudWatch (AWS-MCP namespace) + CloudTrail audit trail. No charge.
+Complementary, NOT a competitor (no CFR/HIPAA grounding).
+DECISION for iteration 3 (live posture): do NOT build our own AWS SDK access/creds. Compose: assistant
+uses AWS MCP Server (read-only) to fetch live resource config -> hipaa-agent evaluates with cited rules.
+Add a "live AWS config (describe-* JSON) -> normalized Resource" ADAPTER so the SAME iac rules run over
+live config (new parser, not a new engine). Keep hipaa-agent CREDS-FREE. Recommend customers run the
+AWS MCP Server read-only with CloudTrail/CloudWatch for the evidence trail. Iterations 1-2 stay fully
+independent of it (zero AWS setup needed). Multi-MCP composition validates the BYO-agent thesis:
+AWS MCP Server = eyes on live AWS + AWS docs; hipaa-agent = HIPAA/CFR grounding + cited remediation.
