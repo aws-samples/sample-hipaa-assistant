@@ -4,8 +4,8 @@ CFR-grounded HIPAA compliance guidance for healthcare and life-sciences startups
 
 `hipaa-agent` meets developers, AWS Solutions Architects, and compliance officers where they already
 work and answers two questions with evidence: **"what does the HIPAA Security Rule actually require,
-and how does that map to my AWS architecture?"** and **"would this change introduce a compliance
-gap?"** Every answer is tied to verbatim Code of Federal Regulations text pulled live from the
+and how does that map to my AWS architecture?"** and **"would this change introduce a HIPAA compliance
+risk?"** Every answer is tied to verbatim Code of Federal Regulations text pulled live from the
 [eCFR API](https://www.ecfr.gov/developers), with the citation, the published version date, and a
 source URL you can verify yourself.
 
@@ -17,18 +17,17 @@ source URL you can verify yourself.
 
 ## Why
 
-Healthcare startups on AWS hit the same wall: the shared-responsibility line is confusing, building
-and documenting the required controls takes time, compliance-automation platforms commonly cost five
-figures a year, and the costliest risks come from misconfiguration rather than the regulation itself.
-The hard part is the interpretation gap, translating abstract regulatory language ("addressable" vs
-"required," "reasonable and appropriate," all terms from the rule itself) into a specific AWS
-architecture and configuration.
+Healthcare startups move fast and rarely have a compliance specialist on staff, yet they still need to
+get the HIPAA Security Rule right on AWS. The hard part is translating the regulation's language
+("addressable" vs "required," "reasonable and appropriate," all terms from the rule itself) into a
+specific AWS architecture and configuration.
 
-Existing tools sit at the extremes: AWS Config and Security Hub report opaque posture without the
-regulation behind it; GRC SaaS is expensive and checklist-oriented; OSS scanners check config
-best-practices but are not grounded in the regulation. None cheaply close the
-regulation &rarr; architecture &rarr; action gap with verifiable citations. `hipaa-agent` does, and it
-**shifts compliance left** so changes that would create a gap are caught before they ship.
+`hipaa-agent` helps by connecting the regulation to the architecture to a concrete action. It answers
+what the Security Rule requires, grounded in verbatim CFR with a citation, version date, and source URL
+you can verify; maps that requirement to the AWS services that implement it; and checks your
+infrastructure-as-code early, flagging potential issues with concrete remediation. It runs in the AI
+assistant you already use, costs almost nothing to operate, and **shifts compliance left** so risks are
+caught before they ship.
 
 ## How it works
 
@@ -91,7 +90,7 @@ every answer carries the citation, the published version date, and a source URL 
 
 ## Scan infrastructure-as-code
 
-Scan a CloudFormation template for potential HIPAA Security Rule gaps, either through the `scan_iac`
+Scan a CloudFormation template for potential HIPAA Security Rule issues, either through the `scan_iac`
 tool in your assistant or headless from the CLI:
 
 ```sh

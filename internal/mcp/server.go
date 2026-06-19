@@ -233,12 +233,12 @@ func (s *Server) scanIaC(ctx context.Context, content string) map[string]any {
 		return errorResult("Could not parse the infrastructure-as-code (CloudFormation JSON/YAML or Terraform): " + err.Error())
 	}
 	if len(findings) == 0 {
-		return textResult(disclaimer + "\n\nNo potential HIPAA Security Rule gaps found in the provided " +
+		return textResult(disclaimer + "\n\nNo potential HIPAA Security Rule issues found in the provided " +
 			"CloudFormation. This is not a guarantee of compliance.")
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\n%d potential HIPAA Security Rule gap(s):\n", disclaimer, len(findings))
+	fmt.Fprintf(&b, "%s\n\n%d potential HIPAA Security Rule issue(s):\n", disclaimer, len(findings))
 	var sectionsInOrder []string
 	seenSection := map[string]bool{}
 	for _, f := range findings {

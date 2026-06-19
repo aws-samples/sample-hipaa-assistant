@@ -110,10 +110,10 @@ func scan(path string) error {
 	}
 	fmt.Println(disclaimer)
 	if len(findings) == 0 {
-		fmt.Println("\nNo potential HIPAA Security Rule gaps found. This is not a guarantee of compliance.")
+		fmt.Println("\nNo potential HIPAA Security Rule issues found. This is not a guarantee of compliance.")
 		return nil
 	}
-	fmt.Printf("\n%d potential HIPAA Security Rule gap(s):\n", len(findings))
+	fmt.Printf("\n%d potential HIPAA Security Rule issue(s):\n", len(findings))
 	for _, f := range findings {
 		fmt.Printf("\n[%s] %s", f.Citation, f.Resource)
 		if f.Type != "" {

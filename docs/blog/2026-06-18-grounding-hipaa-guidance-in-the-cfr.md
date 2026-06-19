@@ -27,22 +27,27 @@ it. Building and documenting the required controls takes time, and compliance au
 platforms commonly cost five figures per year (per third-party pricing summaries; vendors rarely
 publish list prices), a real burden for an early-stage company. The costliest risks come from
 misconfiguration and weak access controls rather than the regulation itself: IBM's 2025 Cost of a Data
-Breach Report found the average healthcare breach costs $7.42 million, the highest of any industry for
-the fourteenth consecutive year.
+Breach Report found healthcare the costliest industry for breaches for the fourteenth consecutive year,
+at a $7.42 million average across organizations of all sizes (an industry indicator, not a
+startup-specific figure).
 
 Underneath all of this sits an interpretation gap. The Security Rule is written in deliberately flexible
 language: implementation specifications are labeled "Required" or "Addressable," and controls must be
 "reasonable and appropriate" for the organization. Translating that into a specific AWS architecture and
 configuration is exactly the expertise a small team lacks.
 
-## The gap in existing tooling
+## How hipaa-agent helps
 
-Today's options sit at the extremes. AWS Config and Security Hub report posture, but they do not show
-the regulation behind a finding, and they assume AWS expertise to interpret. GRC SaaS platforms are
-strong at evidence collection but are expensive, checklist-oriented, and generic across clouds. Open
-source scanners such as Prowler, cdk-nag, and checkov check configuration best practices but are not
-grounded in the regulation. None of them cheaply closes the
-regulation &rarr; architecture &rarr; action gap with verifiable citations.
+`hipaa-agent` gives a small team three things, in the tools they already use:
+
+- a plain-language answer to "what does the HIPAA Security Rule require here?", grounded in the
+  verbatim CFR with a citation, published version date, and source URL;
+- a mapping from that requirement to the specific AWS services and configuration that implement it; and
+- an automatic check of their infrastructure-as-code that flags potential issues early, each tied to a
+  control and a concrete remediation.
+
+Because the reasoning runs in the AI assistant the team already has, and the regulation is fetched
+live, this works in their workflow, costs almost nothing to run, and stays current with the law.
 
 ## Our approach
 
@@ -60,8 +65,8 @@ regulation &rarr; architecture &rarr; action gap with verifiable citations.
    Amazon Q, Claude, Cline). `hipaa-agent` ships no model, so it costs almost nothing to operate and keeps a
    small, auditable surface. The assistant calls deterministic tools; the tools enforce the citations.
 4. **Shift compliance left.** Beyond explaining the regulation, the tool is designed to catch code and
-   system changes that would introduce a HIPAA gap before they ship, through diff-aware checks in the IDE,
-   a pre-commit hook, and a CI gate.
+   system changes that could introduce a HIPAA compliance risk before they ship, through diff-aware
+   checks in the IDE, a pre-commit hook, and a CI gate.
 
 ## How it works
 
@@ -133,11 +138,10 @@ Compliance-platform pricing reflects third-party pricing summaries; vendors rare
 
 ## Conclusion
 
-HIPAA readiness should not require a five-figure platform or a compliance specialist on staff just to
-understand what the regulation asks. By grounding guidance directly in the CFR, keeping the reasoning in
-the assistant the team already uses, and shifting checks left into the development workflow,
-`hipaa-agent` aims to make credible, verifiable HIPAA Security Rule guidance accessible to any startup
-building on AWS.
+Every startup building on AWS deserves a clear, verifiable answer to what the HIPAA Security Rule asks
+and how it maps to their architecture. By grounding guidance directly in the CFR, keeping the reasoning
+in the assistant the team already uses, and shifting checks left into the development workflow,
+`hipaa-agent` aims to make that guidance accessible and easy to act on.
 
 *`hipaa-agent` provides cited guidance, not legal advice, and does not guarantee HIPAA compliance.
 Confirm compliance with qualified counsel and your security and privacy officers.*
