@@ -14,6 +14,7 @@ import (
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/mcp"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/report"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/retrieval"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/scan"
 )
@@ -63,6 +64,7 @@ const usage = `hipaa-agent - CFR-grounded HIPAA Security Rule guidance
 Usage:
   hipaa-agent mcp                Run the MCP server over stdio (Kiro, Amazon Q, Claude, Cline)
   hipaa-agent scan [--fail-on-findings] <file|dir>...   Scan CloudFormation/Terraform for potential HIPAA issues
+  hipaa-agent report [--format html|md|csv] [--out f] <file|dir>...   Generate a compliance report
   hipaa-agent version            Print the version
 
 Guidance only. Not legal advice; does not guarantee HIPAA compliance.
@@ -84,6 +86,8 @@ func main() {
 		}
 	case "scan":
 		os.Exit(runScan(os.Args[2:]))
+	case "report":
+		os.Exit(runReport(os.Args[2:]))
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
@@ -133,4 +137,75 @@ func runScan(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// runReport scans the given paths and writes a compliance report in the chosen
+// format (html, md, or csv) to a file or stdout.
+func runReport(args []string) int {
+	flags := flag.NewFlagSet("report", flag.ContinueOnError)
+	format := flags.String("format", "html", "report format: html, md, or csv")
+	outPath := flags.String("out", "", "write the report to this file instead of stdout")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	paths := flags.Args()
+	if len(paths) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: hipaa-agent report [--format html|md|csv] [--out file] <file|dir>...")
+		return 2
+	}
+
+	results, err := scan.Paths(paths)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-agent:", err)
+		return 2
+	}
+	items := reportItems(results)
+
+	ctx := context.Background()
+	var output string
+	switch *format {
+	case "html":
+		output, err = report.HTML(ctx, items, cfr.NewClient())
+	case "md", "markdown":
+		output, err = report.Markdown(ctx, items, cfr.NewClient())
+	case "csv":
+		output, err = report.CSV(items)
+	default:
+		fmt.Fprintln(os.Stderr, "hipaa-agent: unknown --format", *format, "(use html, md, or csv)")
+		return 2
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-agent:", err)
+		return 2
+	}
+
+	if *outPath == "" {
+		fmt.Print(output)
+		return 0
+	}
+	if err := os.WriteFile(*outPath, []byte(output), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-agent:", err)
+		return 2
+	}
+	fmt.Fprintln(os.Stderr, "wrote", *outPath)
+	return 0
+}
+
+func reportItems(results []scan.Result) []report.Item {
+	var items []report.Item
+	for _, result := range results {
+		for _, f := range result.Findings {
+			source := result.Path + ": " + f.Resource
+			if f.Type != "" {
+				source += " (" + f.Type + ")"
+			}
+			items = append(items, report.Item{
+				Source:      source,
+				Citation:    f.Citation,
+				Issue:       f.Issue,
+				Remediation: f.Remediation,
+			})
+		}
+	}
+	return items
 }

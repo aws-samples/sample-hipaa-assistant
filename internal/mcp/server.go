@@ -18,6 +18,7 @@ import (
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/code"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/iac"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/report"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/retrieval"
 )
 
@@ -168,6 +169,11 @@ func toolDefinitions() []map[string]any {
 				"required": []string{"components"},
 			},
 		},
+		{
+			"name":        "generate_report",
+			"description": "Generate a self-grounding HIPAA Security Rule guidance report (Markdown) from CloudFormation or Terraform: findings, remediation, and the verbatim CFR inline, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-agent report --format html|csv'.",
+			"inputSchema": schema("content", stringArg("The infrastructure-as-code to report on (CloudFormation JSON/YAML or Terraform HCL).")),
+		},
 	}
 }
 
@@ -195,6 +201,8 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 		return s.reviewCode(ctx, call.Arguments.Content), nil
 	case "review_architecture":
 		return s.reviewArchitecture(ctx, call.Arguments.Components), nil
+	case "generate_report":
+		return s.generateReport(ctx, call.Arguments.Content), nil
 	default:
 		return nil, &rpcError{Code: errMethodNotFound, Message: "unknown tool: " + call.Name}
 	}
@@ -371,6 +379,34 @@ func (s *Server) reviewArchitecture(ctx context.Context, components []string) ma
 		b.WriteString("\n" + formatSection(sec))
 	}
 	return textResult(b.String())
+}
+
+func (s *Server) generateReport(ctx context.Context, content string) map[string]any {
+	if strings.TrimSpace(content) == "" {
+		return errorResult("Provide infrastructure-as-code (CloudFormation or Terraform) to report on.")
+	}
+	findings, err := iac.ScanIaC([]byte(content))
+	if err != nil {
+		return errorResult("Could not parse the infrastructure-as-code: " + err.Error())
+	}
+	items := make([]report.Item, 0, len(findings))
+	for _, f := range findings {
+		source := f.Resource
+		if f.Type != "" {
+			source += " (" + f.Type + ")"
+		}
+		items = append(items, report.Item{
+			Source:      source,
+			Citation:    f.Citation,
+			Issue:       f.Issue,
+			Remediation: f.Remediation,
+		})
+	}
+	markdown, err := report.Markdown(ctx, items, s.regulations)
+	if err != nil {
+		return errorResult("Could not build the report: " + err.Error())
+	}
+	return textResult(markdown)
 }
 
 func formatSection(sec *cfr.Section) string {

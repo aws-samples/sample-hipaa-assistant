@@ -1,0 +1,101 @@
+package report
+
+import (
+	"context"
+	"encoding/csv"
+	"strings"
+	"testing"
+
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
+)
+
+type fakeRegs struct{}
+
+func (fakeRegs) Section(context.Context, string) (*cfr.Section, error) {
+	return &cfr.Section{
+		Citation:    "45 CFR 164.312",
+		Heading:     "§ 164.312 Technical safeguards.",
+		Paragraphs:  []string{"(a)(1) Standard: Access control. Implement technical policies..."},
+		VersionDate: "2026-06-17",
+		SourceURL:   "https://www.ecfr.gov/current/title-45/section-164.312",
+	}, nil
+}
+
+func sampleItems() []Item {
+	return []Item{
+		{Source: "infra/main.tf: aws_db_instance.db", Citation: "164.312(a)(2)(iv)", Issue: "Not encrypted at rest.", Remediation: "Set storage_encrypted = true."},
+		{Source: "infra/template.json: (template)", Citation: "164.312(b)", Issue: "No trail.", Remediation: "Add CloudTrail."},
+	}
+}
+
+func TestMarkdownIsSelfGrounding(t *testing.T) {
+	out, err := Markdown(context.Background(), sampleItems(), fakeRegs{})
+	if err != nil {
+		t.Fatalf("Markdown: %v", err)
+	}
+	for _, want := range []string{
+		"not legal advice",
+		"### 164.312(a)(2)(iv) Encryption and decryption (Addressable)",
+		"infra/main.tf: aws_db_instance.db",
+		"Remediation: Set storage_encrypted = true.",
+		"## Verbatim regulation text",
+		"2026-06-17",
+		"https://www.ecfr.gov/current/title-45/section-164.312",
+		"> (a)(1) Standard: Access control.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("markdown missing %q", want)
+		}
+	}
+}
+
+func TestCSVHasHeaderAndRowPerItem(t *testing.T) {
+	out, err := CSV(sampleItems())
+	if err != nil {
+		t.Fatalf("CSV: %v", err)
+	}
+	records, err := csv.NewReader(strings.NewReader(out)).ReadAll()
+	if err != nil {
+		t.Fatalf("parse csv: %v", err)
+	}
+	if len(records) != 3 {
+		t.Fatalf("got %d rows, want header + 2 items", len(records))
+	}
+	if records[0][0] != "Source" || records[0][2] != "Control" {
+		t.Errorf("unexpected header: %v", records[0])
+	}
+	if records[1][2] != "Encryption and decryption" {
+		t.Errorf("expected control label resolved from catalog, got %q", records[1][2])
+	}
+}
+
+func TestHTMLIsSelfContainedWithCSVDownload(t *testing.T) {
+	out, err := HTML(context.Background(), sampleItems(), fakeRegs{})
+	if err != nil {
+		t.Fatalf("HTML: %v", err)
+	}
+	for _, want := range []string{
+		"<!DOCTYPE html>",
+		"not legal advice",
+		`id="downloadCsv"`,
+		"const csvData=",
+		"164.312(a)(2)(iv)",
+		"<blockquote>",
+		`href="https://www.ecfr.gov/current/title-45/section-164.312"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("html missing %q", want)
+		}
+	}
+}
+
+func TestEmptyReportIsSafe(t *testing.T) {
+	md, _ := Markdown(context.Background(), nil, fakeRegs{})
+	if !strings.Contains(md, "No potential issues were reported") {
+		t.Error("expected a safe empty-report message in markdown")
+	}
+	htmlOut, _ := HTML(context.Background(), nil, fakeRegs{})
+	if !strings.Contains(htmlOut, "No potential issues were reported") {
+		t.Error("expected a safe empty-report message in html")
+	}
+}
