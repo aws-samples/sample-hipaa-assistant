@@ -127,6 +127,8 @@ var hipaaEligibleServices = map[string]bool{
 	"Comprehend": true, "ComprehendMedical": true, "Textract": true, "Transcribe": true,
 	"Translate": true, "Rekognition": true, "Kendra": true, "Personalize": true, "Polly": true,
 	"Forecast": true, "Connect": true,
+	// Health and life sciences
+	"HealthLake": true, "HealthImaging": true, "Omics": true,
 	// Security, identity, and management
 	"KMS": true, "IAM": true, "SecretsManager": true, "SSM": true, "CloudTrail": true,
 	"CloudWatch": true, "Logs": true, "Config": true, "GuardDuty": true, "Macie": true,
@@ -378,6 +380,61 @@ var cloudformationRules = []rule{
 			return "", false
 		},
 	},
+	{
+		resourceType: "AWS::HealthLake::FHIRDatastore",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set SseConfiguration with a KmsEncryptionConfig CmkType of CUSTOMER_MANAGED_KMS_KEY so FHIR ePHI is encrypted under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if _, ok := r.Properties["SseConfiguration"]; !ok {
+				return "HealthLake FHIR datastore sets no SseConfiguration; FHIR ePHI is encrypted with an AWS-owned key by default. Consider a customer-managed key.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::HealthImaging::Datastore",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set KmsKeyArn to a customer-managed KMS key so medical imaging (DICOM) ePHI is encrypted under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["KmsKeyArn"]) {
+				return "HealthImaging datastore sets no customer-managed KmsKeyArn; imaging ePHI uses an AWS-owned key by default. Consider a customer-managed key.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::Omics::SequenceStore",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set SseConfig with a customer-managed KMS key so genomic sequence data is encrypted under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if _, ok := r.Properties["SseConfig"]; !ok {
+				return "HealthOmics sequence store sets no SseConfig; genomic data is encrypted with an AWS-owned key by default. Consider a customer-managed key.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::RDS::DBCluster",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set StorageEncrypted: true with a KMS key. For Aurora, encryption must be set at creation; recreate the cluster or restore from an encrypted snapshot.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["StorageEncrypted"]) {
+				return "Aurora/RDS DB cluster does not set StorageEncrypted=true; encrypt ePHI at rest (also applies to a cluster used as a vector store).", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::RDS::DBCluster",
+		citation:     "164.308(a)(7)(ii)(A)",
+		remediation:  "Set BackupRetentionPeriod to a non-zero number of days (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
+		check: func(r Resource) (string, bool) {
+			if isZeroNumber(r.Properties["BackupRetentionPeriod"]) {
+				return "Aurora/RDS DB cluster sets BackupRetentionPeriod=0, disabling automated backups; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
 }
 
 var terraformRules = []rule{
@@ -553,6 +610,28 @@ var terraformRules = []rule{
 		check: func(r Resource) (string, bool) {
 			if !terraformNestedString(r.Properties, "server_side_encryption_configuration", "kms_key_id") {
 				return "aws_kendra_index sets no customer-managed kms_key_id; indexed content uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_rds_cluster",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set storage_encrypted = true with a kms_key_id. For Aurora, encryption must be set at creation; recreate the cluster or restore from an encrypted snapshot.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["storage_encrypted"]) {
+				return "aws_rds_cluster does not set storage_encrypted = true; encrypt ePHI at rest (also applies to a cluster used as a vector store).", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_rds_cluster",
+		citation:     "164.308(a)(7)(ii)(A)",
+		remediation:  "Set backup_retention_period to a non-zero number of days (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
+		check: func(r Resource) (string, bool) {
+			if isZeroNumber(r.Properties["backup_retention_period"]) {
+				return "aws_rds_cluster sets backup_retention_period = 0, disabling automated backups; maintain retrievable copies of ePHI.", true
 			}
 			return "", false
 		},

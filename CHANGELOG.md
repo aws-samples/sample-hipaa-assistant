@@ -16,6 +16,11 @@ which are the things a new version delivers.
   **§164.312(e)(2)(ii) Encryption** (the impl spec) rather than the bare §164.312(e)(1) standard.
 
 ### Added
+- HCLS data-service scan rules for the AWS services that hold ePHI directly: AWS HealthLake FHIR datastore
+  (SseConfiguration), AWS HealthImaging datastore (KmsKeyArn), AWS HealthOmics sequence store (SseConfig),
+  all cited to §164.312(a)(2)(iv); and Amazon Aurora (`AWS::RDS::DBCluster` / `aws_rds_cluster`, a common RAG
+  vector store) encryption at rest and automated backups. HealthLake/HealthImaging/HealthOmics added to the
+  recognized HIPAA-eligible services.
 - More GenAI scan rules: Amazon Bedrock AgentCore runtime network mode (PUBLIC vs VPC, §164.312(a)(1)),
   Amazon SageMaker endpoint-config volume key, and Amazon Kendra index encryption (§164.312(a)(2)(iv)).
 - Live, verbatim eCFR retrieval (`internal/cfr`) with citation, published version date, and source URL;

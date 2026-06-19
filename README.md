@@ -156,9 +156,12 @@ publicly accessible RDS), audit logging (CloudTrail), data backup (RDS automated
 point-in-time recovery), and GenAI/analytics resources: Amazon OpenSearch Service (encryption at rest,
 node-to-node encryption, enforced HTTPS); Amazon SageMaker (notebook and Studio-domain internet exposure,
 Studio-domain and endpoint-config volume encryption); Amazon Bedrock (agent and guardrail encryption keys);
-Amazon Bedrock AgentCore (runtime network mode); and Amazon Kendra (index encryption). Mappings follow the
-regulation's structure: network reachability is cited to Access control (§164.312(a)(1)), encryption in
-transit to §164.312(e)(2)(ii), and encryption at rest to §164.312(a)(2)(iv). A rule is added only where the
+Amazon Bedrock AgentCore (runtime network mode); and Amazon Kendra (index encryption). It also covers the
+HCLS data services that hold ePHI directly: AWS HealthLake (FHIR), AWS HealthImaging (DICOM), and AWS
+HealthOmics (genomic sequence) encryption at rest, and Amazon Aurora (`RDS::DBCluster`, a common RAG vector
+store) encryption and backups. Mappings follow the regulation's structure: network reachability is cited to
+Access control (§164.312(a)(1)), encryption in transit to §164.312(e)(2)(ii), and encryption at rest to
+§164.312(a)(2)(iv). A rule is added only where the
 state is observable in the template. Where a service is encrypted by default (Bedrock, SageMaker, Kendra),
 the tool flags the absence of a customer-managed KMS key as an Addressable encryption-at-rest item, worded
 to acknowledge the default rather than claiming the data is unencrypted. It also checks that each resource's AWS service is on the AWS HIPAA

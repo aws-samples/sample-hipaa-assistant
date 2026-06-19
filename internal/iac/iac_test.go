@@ -575,3 +575,71 @@ resource "aws_cloudtrail" "trail" {
 		t.Errorf("idx: expected customer-managed-key advisory, got %v", got["idx"])
 	}
 }
+
+func TestScanFlagsHCLSDataStoresCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Fhir":    {"Type": "AWS::HealthLake::FHIRDatastore", "Properties": {}},
+    "Imaging": {"Type": "AWS::HealthImaging::Datastore", "Properties": {}},
+    "Genomic": {"Type": "AWS::Omics::SequenceStore", "Properties": {}},
+    "Aurora":  {"Type": "AWS::RDS::DBCluster", "Properties": {"BackupRetentionPeriod": 0}},
+    "Trail":   {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	got := citationsByResource(scanCFN(t, cfn))
+	if !contains(got["Fhir"], "164.312(a)(2)(iv)") {
+		t.Errorf("Fhir: expected encryption-at-rest advisory, got %v", got["Fhir"])
+	}
+	if !contains(got["Imaging"], "164.312(a)(2)(iv)") {
+		t.Errorf("Imaging: expected encryption-at-rest advisory, got %v", got["Imaging"])
+	}
+	if !contains(got["Genomic"], "164.312(a)(2)(iv)") {
+		t.Errorf("Genomic: expected encryption-at-rest advisory, got %v", got["Genomic"])
+	}
+	// Aurora cluster: unencrypted at rest AND backups disabled.
+	if !contains(got["Aurora"], "164.312(a)(2)(iv)") || !contains(got["Aurora"], "164.308(a)(7)(ii)(A)") {
+		t.Errorf("Aurora: expected encryption and backup findings, got %v", got["Aurora"])
+	}
+	// HCLS services must not be flagged as non-eligible.
+	for _, r := range []string{"Fhir", "Imaging", "Genomic"} {
+		if contains(got[r], "164.308(b)(1)") {
+			t.Errorf("%s: HCLS service should be recognized as HIPAA-eligible, got %v", r, got[r])
+		}
+	}
+}
+
+func TestCleanHCLSDataStoresCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Fhir":    {"Type": "AWS::HealthLake::FHIRDatastore", "Properties": {"SseConfiguration": {"KmsEncryptionConfig": {"CmkType": "CUSTOMER_MANAGED_KMS_KEY"}}}},
+    "Imaging": {"Type": "AWS::HealthImaging::Datastore", "Properties": {"KmsKeyArn": "arn:aws:kms:us-east-1:111122223333:key/abc"}},
+    "Genomic": {"Type": "AWS::Omics::SequenceStore", "Properties": {"SseConfig": {"Type": "KMS"}}},
+    "Aurora":  {"Type": "AWS::RDS::DBCluster", "Properties": {"StorageEncrypted": true, "BackupRetentionPeriod": 7}},
+    "Trail":   {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	if f := scanCFN(t, cfn); len(f) != 0 {
+		t.Errorf("expected no findings for encrypted, backed-up HCLS data stores, got %v", f)
+	}
+}
+
+func TestScanFlagsAuroraTerraform(t *testing.T) {
+	const tf = `
+resource "aws_rds_cluster" "vectors" {
+  engine                  = "aurora-postgresql"
+  storage_encrypted       = false
+  backup_retention_period = 0
+}
+resource "aws_cloudtrail" "trail" {
+  name = "main"
+}
+`
+	resources, err := ParseTerraform([]byte(tf))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := citationsByResource(ScanTerraform(resources))
+	if !contains(got["vectors"], "164.312(a)(2)(iv)") || !contains(got["vectors"], "164.308(a)(7)(ii)(A)") {
+		t.Errorf("vectors: expected encryption and backup findings, got %v", got["vectors"])
+	}
+}
