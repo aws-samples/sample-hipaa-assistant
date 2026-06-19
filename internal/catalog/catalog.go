@@ -43,9 +43,9 @@ var (
 		Name: "NIST SP 800-66 Rev. 2, Implementing the HIPAA Security Rule",
 		URL:  "https://csrc.nist.gov/pubs/sp/800/66/r2/final",
 	}
-	awsHipaaWhitepaper = Source{
-		Name: "Architecting for HIPAA Security and Compliance on AWS",
-		URL:  "https://docs.aws.amazon.com/whitepapers/latest/architecting-hipaa-security-and-compliance-on-aws/architecting-hipaa-security-and-compliance-on-aws.html",
+	awsHipaaCompliance = Source{
+		Name: "AWS HIPAA Compliance",
+		URL:  "https://aws.amazon.com/compliance/hipaa-compliance/",
 	}
 	awsHipaaEligible = Source{
 		Name: "AWS HIPAA Eligible Services Reference",
@@ -68,7 +68,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"access control", "authorization", "permissions", "least privilege", "rbac"},
 		AWSServices: []string{"AWS IAM", "AWS IAM Identity Center", "Amazon S3 Block Public Access", "VPC security groups"},
 		Guidance:    "Allow access to ePHI only for authorized identities. On AWS, implement least-privilege IAM roles and policies, manage workforce access with IAM Identity Center, and restrict network and resource exposure.",
-		Sources:     []Source{nist80066, awsHipaaWhitepaper},
+		Sources:     []Source{nist80066, awsHipaaCompliance},
 	},
 	{
 		Citation:    "164.312(a)(2)(i)",
@@ -78,7 +78,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"unique user identification", "user identity", "shared account", "named identity"},
 		AWSServices: []string{"AWS IAM", "AWS IAM Identity Center", "AWS CloudTrail"},
 		Guidance:    "Assign a unique identity to every user and workload. Avoid shared or root credentials, federate workforce identities through IAM Identity Center, and rely on CloudTrail to attribute actions to a specific identity.",
-		Sources:     []Source{nist80066, awsHipaaWhitepaper},
+		Sources:     []Source{nist80066, awsHipaaCompliance},
 	},
 	{
 		Citation:    "164.312(a)(2)(ii)",
@@ -96,8 +96,8 @@ var technicalSafeguards = []Control{
 		Label:       "Automatic logoff",
 		Designation: Addressable,
 		Topics:      []string{"automatic logoff", "auto logout", "session timeout", "idle", "inactivity"},
-		AWSServices: []string{"AWS IAM session duration", "AWS Management Console session timeout", "AWS IAM Identity Center session duration"},
-		Guidance:    "Terminate sessions after a period of inactivity. Configure short IAM and STS session durations, console session timeouts, and application-level idle-session termination.",
+		AWSServices: []string{"AWS IAM", "AWS Management Console", "AWS IAM Identity Center"},
+		Guidance:    "Terminate sessions after a period of inactivity. Configure short IAM and STS session durations, AWS Management Console session timeouts, IAM Identity Center session limits, and application-level idle-session termination.",
 		Sources:     []Source{nist80066},
 	},
 	{
@@ -107,8 +107,8 @@ var technicalSafeguards = []Control{
 		Designation: Addressable,
 		Topics:      []string{"encryption", "encrypt", "at rest", "data at rest", "storage encryption", "kms"},
 		AWSServices: []string{"AWS KMS", "Amazon S3 default encryption", "Amazon EBS encryption", "Amazon RDS encryption", "Amazon DynamoDB encryption"},
-		Guidance:    "Encrypt ePHI at rest. Use AWS KMS keys with default encryption across S3, EBS, RDS/Aurora, and DynamoDB. Encryption is the primary control AWS recommends for protecting stored ePHI.",
-		Sources:     []Source{awsHipaaWhitepaper, awsHipaaEligible},
+		Guidance:    "Encrypt ePHI at rest. AWS recommends encrypting ePHI at rest using AWS KMS-managed keys, with default encryption enabled across S3, EBS, RDS/Aurora, and DynamoDB.",
+		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible},
 	},
 	{
 		Citation:    "164.312(b)",
@@ -118,7 +118,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"audit controls", "audit", "logging", "logs", "monitoring", "activity"},
 		AWSServices: []string{"AWS CloudTrail", "Amazon CloudWatch Logs", "AWS Config", "VPC Flow Logs", "Amazon S3 server access logging"},
 		Guidance:    "Record and examine activity in systems that contain ePHI. Enable CloudTrail organization-wide, centralize CloudWatch Logs, track configuration with AWS Config, and retain logs per your policy.",
-		Sources:     []Source{nist80066, awsHipaaWhitepaper},
+		Sources:     []Source{nist80066, awsHipaaCompliance},
 	},
 	{
 		Citation:    "164.312(c)(1)",
@@ -148,7 +148,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"authentication", "mfa", "multi-factor", "identity verification", "login", "sign-in"},
 		AWSServices: []string{"AWS IAM MFA", "AWS IAM Identity Center", "Amazon Cognito"},
 		Guidance:    "Verify that a person or workload is who they claim before granting access. Enforce MFA for human access, federate workforce identity, and use Amazon Cognito for application end-user authentication.",
-		Sources:     []Source{nist80066, awsHipaaWhitepaper},
+		Sources:     []Source{nist80066, awsHipaaCompliance},
 	},
 	{
 		Citation:    "164.312(e)(1)",
@@ -156,9 +156,9 @@ var technicalSafeguards = []Control{
 		Label:       "Transmission security",
 		Designation: Standard,
 		Topics:      []string{"transmission security", "in transit", "network", "tls", "data in motion"},
-		AWSServices: []string{"TLS 1.2+", "AWS Certificate Manager", "AWS PrivateLink", "VPC endpoints"},
-		Guidance:    "Guard ePHI against unauthorized access while it travels over a network. Require TLS 1.2 or higher everywhere and keep traffic on private paths with VPC endpoints and PrivateLink.",
-		Sources:     []Source{awsHipaaWhitepaper},
+		AWSServices: []string{"Elastic Load Balancing (TLS policies)", "AWS Certificate Manager", "AWS PrivateLink", "VPC endpoints"},
+		Guidance:    "Guard ePHI against unauthorized access while it travels over a network. Require TLS 1.2 or higher everywhere (for example via load balancer TLS policies) and keep traffic on private paths with VPC endpoints and PrivateLink.",
+		Sources:     []Source{nist80066, awsHipaaCompliance},
 	},
 	{
 		Citation:    "164.312(e)(2)(i)",
@@ -166,9 +166,9 @@ var technicalSafeguards = []Control{
 		Label:       "Integrity controls",
 		Designation: Addressable,
 		Topics:      []string{"transmission integrity", "in-transit integrity", "improper modification in transit"},
-		AWSServices: []string{"TLS 1.2+", "AWS Certificate Manager"},
-		Guidance:    "Ensure transmitted ePHI is not improperly modified without detection. TLS provides in-transit integrity; add request signing or checksums where appropriate.",
-		Sources:     []Source{awsHipaaWhitepaper},
+		AWSServices: []string{"AWS Certificate Manager", "Elastic Load Balancing (TLS policies)"},
+		Guidance:    "Ensure transmitted ePHI is not improperly modified without detection. TLS 1.2+ provides in-transit integrity; add request signing or checksums where appropriate.",
+		Sources:     []Source{nist80066, awsHipaaCompliance},
 	},
 	{
 		Citation:    "164.312(e)(2)(ii)",
@@ -176,8 +176,8 @@ var technicalSafeguards = []Control{
 		Label:       "Encryption",
 		Designation: Addressable,
 		Topics:      []string{"encryption in transit", "encrypt transit", "tls", "https"},
-		AWSServices: []string{"TLS 1.2+", "AWS Certificate Manager", "VPC endpoints"},
-		Guidance:    "Encrypt ePHI in transit whenever appropriate. Terminate TLS 1.2+ with ACM-managed certificates and enforce encryption in transit (for example, deny non-HTTPS access to S3).",
-		Sources:     []Source{awsHipaaWhitepaper, awsHipaaEligible},
+		AWSServices: []string{"AWS Certificate Manager", "Elastic Load Balancing (TLS policies)", "Amazon S3 (aws:SecureTransport)", "VPC endpoints"},
+		Guidance:    "Encrypt ePHI in transit whenever appropriate. Terminate TLS 1.2+ with ACM-managed certificates and enforce encryption in transit (for example, deny non-HTTPS access to S3 with aws:SecureTransport).",
+		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible},
 	},
 }

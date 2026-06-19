@@ -41,6 +41,26 @@ Trust rules (do not take shortcuts that sacrifice these):
   pointer; we never fabricate quotes or present our paraphrase as the regulation.
 - When we are unsure or lack grounding, we say so. No confident filler.
 
+## Source-freshness policy (verifiable + current)
+Every reference source must be reputable AND current, meaning either a continuously-updated living
+page from the source of record, or the current edition of a foundational standard. Approved sources:
+- eCFR (live) — the law itself, always current.
+- AWS HIPAA Compliance + AWS HIPAA Eligible Services Reference — living AWS pages, verified resolving.
+- NIST SP 800-66 Rev. 2 (Feb 2024) — the CURRENT revision (no r3 exists) and the implementation guide
+  HHS/OCR points to; kept as the latest edition of a foundational standard.
+REMOVED: "Architecting for HIPAA Security and Compliance on AWS" whitepaper — AWS has ARCHIVED it, so
+it fails the freshness bar. Do not re-add archived docs.
+WATCH: NIST 800-66 r3 and the Jan 2025 HIPAA Security Rule NPRM (may remove Required/Addressable). When
+either finalizes, refresh sources and revisit designations.
+
+## Credibility audit (2026-06-18, independent subagent)
+Audited catalog AWS mappings + sources. Fixes applied: re-anchored off the archived AWS whitepaper onto
+the living AWS HIPAA Compliance page; replaced "TLS 1.2+" (a protocol) in AWSServices with real
+implementers (Elastic Load Balancing TLS policies, S3 aws:SecureTransport); softened an over-claiming
+encryption guidance line; changed automatic-logoff entries from config settings to parent services.
+Confirmed: all designations correct, every ePHI-bearing service is HIPAA-eligible, no compliance-
+guaranteeing language. Re-run such an audit whenever the catalog grows.
+
 ## Iteration roadmap (each ships something whole)
 1. Grounded core + guidance: live eCFR retrieval (verbatim, versioned, cached) + control catalog
    (std/spec -> required|addressable -> AWS mapping -> cited interpretation) + cited query API,
