@@ -19,21 +19,25 @@ URL you can verify yourself.
 
 ## Quick start
 
-Build the binary (Go 1.26+), then either scan a template from the command line or wire it into your
+Build the binary (Go 1.26+), then point it at your own CloudFormation or Terraform, or wire it into your
 assistant.
 
 ```sh
+git clone https://github.com/aws-samples/sample-hipaa-assistant.git
+cd sample-hipaa-assistant
 go build -o hipaa-assistant ./cmd/hipaa-assistant
 
-# 1) Scan infrastructure-as-code from the CLI
+# 1) Scan your own infrastructure-as-code (a file or a whole directory)
 ./hipaa-assistant scan path/to/template.yaml
+./hipaa-assistant scan infra/
 
-# 2) Or use it from any MCP-capable assistant (Kiro, Amazon Q, Claude, Cline)
-#    by adding the server to your assistant's MCP config (see "Use it in your assistant").
+# 2) Or use it from any MCP-capable assistant (Kiro, Amazon Q, Claude, Cline) —
+#    see "Use it in your assistant" below.
 ```
 
-First run fetches the regulation text from `www.ecfr.gov`; after that it is cached locally and works
-offline.
+The `scan` command runs fully offline and needs no AWS credentials: it reads the template, never your
+account. The verbatim regulation text is fetched from `www.ecfr.gov` only when you generate a report or use
+the assistant tools, and is then cached locally so subsequent runs work offline.
 
 ### What a scan looks like
 
@@ -113,6 +117,9 @@ Add it to your assistant's MCP configuration:
   }
 }
 ```
+
+Use the **absolute path** to the binary you just built (run `pwd` in the repo to get it, so the path is
+`<repo>/hipaa-assistant`), and reload or reconnect your assistant after editing the config.
 
 Then ask in plain language, for example *"What does HIPAA require for encrypting patient data at rest on
 AWS?"* The assistant calls the `find_controls`, `get_regulation`, `scan_iac`, `review_code`,
