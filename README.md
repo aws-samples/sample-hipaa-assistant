@@ -109,6 +109,19 @@ go test ./...          # fast, offline unit tests
 HIPAA_AGENT_LIVE=1 go test ./internal/cfr/   # also verify the live eCFR contract
 ```
 
+## Staying current
+
+- **The regulation updates itself.** CFR text is fetched live from eCFR by published issue date, so
+  legal currency requires no new release.
+- **Code updates** (control catalog, rules, parsers, scope) ship as tagged releases built by
+  [GoReleaser](https://goreleaser.com) with build-provenance attestation. Update with
+  `go install gitlab.aws.dev/lralic/hipaa-agent/cmd/hipaa-agent@latest` or download a release binary,
+  and check your build with `hipaa-agent version`.
+- **Assistant discovery and updates** will go through the official MCP Registry (a `server.json`
+  published with the `mcp-publisher` CLI via GitHub OIDC), the standard channel for MCP servers.
+- An automated test cross-checks the control catalog against the verbatim CFR, so guidance cannot
+  silently drift from the regulation between releases.
+
 ## Project layout
 
 ```

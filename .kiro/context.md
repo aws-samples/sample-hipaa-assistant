@@ -128,3 +128,53 @@ live config (new parser, not a new engine). Keep hipaa-agent CREDS-FREE. Recomme
 AWS MCP Server read-only with CloudTrail/CloudWatch for the evidence trail. Iterations 1-2 stay fully
 independent of it (zero AWS setup needed). Multi-MCP composition validates the BYO-agent thesis:
 AWS MCP Server = eyes on live AWS + AWS docs; hipaa-agent = HIPAA/CFR grounding + cited remediation.
+
+## Maintenance model (informed by AWS MCP Server's approach, 2026-06-18)
+Their levers: generic call_aws over a dynamic API surface (new APIs in days, no tool change); live
+doc retrieval (freshness without retraining); Skills maintained by service teams (distributed
+ownership); managed-remote (central push, no client upgrade). What we adopt/differ:
+- LAW stays live via eCFR-by-issue-date: legal currency needs NO release of our binary. Most important
+  maintenance property for a compliance tool; we have it.
+- Small fixed deterministic toolset = predictable, low hallucination.
+- Curated catalog/rules (can't be generic like call_aws) are GUARDED by the designation cross-check
+  test = automated drift detector (build fails if catalog disagrees with verbatim CFR). Our analog to
+  their live-docs honesty mechanism.
+- We are a LOCAL binary, not managed-remote: catalog/rule/scope updates ship via versioned releases;
+  acceptable because law is live and single-binary is the off-the-shelf, ~$0, no-PHI-scope choice.
+  Managed-remote hipaa-agent is a FUTURE option if zero-client-update matters (cost + PHI scope).
+- Watch-items to trigger a catalog/rule refresh: 2025 HIPAA Security Rule NPRM (may drop
+  Required/Addressable, add mandatory MFA/segmentation/scanning), NIST 800-66 r3, AWS HIPAA-eligible
+  services list. Cross-check test holds the line between releases.
+
+## IaC dialect note (architecture refinement)
+CFN and Terraform use different resource type names and attribute shapes (e.g., TF often models S3
+encryption as a SEPARATE resource), so detection RULES must be dialect-specific even though Finding,
+citations, and remediation are shared. Architecture: per-dialect (parser -> normalized Resource +
+rule set); shared (Finding model + catalog citations + remediation). CFN JSON+YAML share one rule set.
+Terraform needs its own parser (HCL) + its own rule set (next increment).
+
+## Remote hosting question (answered 2026-06-18)
+Can GitHub host a remote MCP server? NO as a running endpoint. GitHub = code + release/binary
+distribution only (Pages is static, Actions/Codespaces are not persistent auth endpoints; GitHub's own
+MCP server is for GitHub's API). A remote MCP server needs streamable-HTTP/SSE transport (ours is
+stdio), persistent compute, and OAuth2.1/IAM auth. Real targets: Cloudflare Workers, Lambda+API GW,
+App Runner/ECS/Fargate, Cloud Run, Bedrock AgentCore Runtime.
+DECISION: keep local stdio as default (off-the-shelf, private, $0). Privacy is the deciding factor:
+get_regulation/find_controls carry no customer data (safe to host centrally) but scan_iac receives
+customer IaC (identifiers/secrets) so it must stay LOCAL or CUSTOMER-SELF-HOSTED, never on an endpoint
+we run (avoids PHI/BAA scope). Best remote option = ship an AWS deploy template so the CUSTOMER hosts
+it in THEIR account (data stays with them, no cost/scope for us; per-account IAM like the AWS MCP
+Server). Central-update benefit is modest since the law is already live via eCFR. Going remote =
+2 work items: add streamable-HTTP transport + deploy template. Defer to a later iteration.
+
+## Release mechanism (latest best practice — do NOT copy hipaa-scanner's hand-rolled matrix)
+- GoReleaser v2 (.goreleaser.yaml) + goreleaser-action@v7, triggered on vX.Y.Z tags.
+- Supply-chain: actions/attest-build-provenance@v3 (SLSA provenance over checksums.txt). Optional next:
+  cosign keyless signing + SBOM via syft (see goreleaser/example-supply-chain). Harden by pinning
+  actions to commit SHAs.
+- Version: runtime/debug.ReadBuildInfo() so `go install ...@version` self-stamps; ldflags
+  -X main.version overrides for release archives; `hipaa-agent version` reports it. CHANGELOG.md added.
+- DEFERRED to publish time: server.json + official mcp-publisher CLI (GitHub OIDC) to the OFFICIAL MCP
+  REGISTRY = the assistant discovery/update channel (answers "keep the MCP code up to date"). Deferred
+  because the registry is in PREVIEW (schema may change) and Go package-type support is unsettled;
+  validate server.json against the live $schema before publishing rather than shipping an unverified one.
