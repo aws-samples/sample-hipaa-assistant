@@ -19,5 +19,6 @@ coverage.*
 # Local environment
 .env
 
-# Internal build/working notes (kept local, not published)
+# Internal build/working notes and drafts (kept local, not published)
 .kiro/
+docs/blog/
