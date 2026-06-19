@@ -111,9 +111,9 @@ Where this `mcpServers` block goes (it is the same for each):
 - **Claude Desktop** — `claude_desktop_config.json` (Settings → Developer → Edit Config).
 - **Claude Code** — `.mcp.json` in your project, or run `claude mcp add hipaa-assistant /path/to/hipaa-assistant mcp`.
 
-`command` must be a local executable (the assistant runs it over stdio), not a URL. Either build it as
-above, or `go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest` and point
-`command` at the installed binary (e.g. `$(go env GOPATH)/bin/hipaa-assistant`).
+`command` must be a local executable (the assistant runs it over stdio), not a URL. Use the binary from
+`go install` (at `$(go env GOPATH)/bin/hipaa-assistant`) or a `go build` (see Quick start), and give its
+**absolute path**.
 
 Then ask in plain language — for example *"What does HIPAA require for encrypting patient data at rest on
 AWS?"*, *"Scan this CloudFormation for HIPAA gaps: …"*, or *"What should I check in this client code before
