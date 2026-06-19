@@ -25,36 +25,18 @@ and AWS Security Hub for continuous, live coverage of deployed resources.
 
 ## Quick start
 
-Install it with Go 1.26+ (it lands in `$(go env GOPATH)/bin`; make sure that is on your `PATH`), then point
-it at your own CloudFormation or Terraform.
+Install with Go 1.26+ (make sure `$(go env GOPATH)/bin` is on your `PATH`):
 
 ```sh
 go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
-
-hipaa-assistant scan path/to/template.yaml   # a file or a directory
 ```
 
-Prefer to build from source? Clone, build, and run the local binary instead:
+Scan a file or directory of CloudFormation or Terraform. `scan` runs offline, needs no AWS credentials,
+reads `.tf`/`.json`/`.yaml`/`.yml`, and ignores the rest — so you can point it at a whole repo.
 
 ```sh
-git clone https://github.com/aws-samples/sample-hipaa-assistant.git
-cd sample-hipaa-assistant
-go build -o hipaa-assistant ./cmd/hipaa-assistant
-./hipaa-assistant scan path/to/template.yaml
+hipaa-assistant scan path/to/template.yaml
 ```
-
-`scan` runs fully offline and needs no AWS credentials. (Verbatim CFR text is fetched from `www.ecfr.gov`
-only for reports and the assistant tools, then cached.) Point it at a file or a directory; it reads `.tf`,
-`.json`, `.yaml`, and `.yml` files (recursively for a directory) and ignores everything else, so you can aim
-it at a whole repo. A repo with no infrastructure-as-code simply reports no findings.
-
-**Using AWS CDK?** `scan` reads synthesized CloudFormation, not CDK source code. Run `cdk synth`, then scan
-the output: `hipaa-assistant scan cdk.out/` — it scans each synthesized `*.template.json` and skips CDK's
-other JSON (`manifest.json`, `tree.json`, asset manifests). You are then checking the resolved template that
-actually deploys.
-
-The rest of this README writes the command as `hipaa-assistant` (no `./`), as installed above. If you built
-from source instead, run it as `./hipaa-assistant` from the build directory.
 
 ```text
 $ hipaa-assistant scan template.yaml
@@ -73,6 +55,17 @@ template.yaml [164.312(b)] (template)
 2 potential HIPAA Security Rule issue(s) across 1 file(s).
 
 Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
+```
+
+**Using AWS CDK?** Scan the synthesized templates: `cdk synth && hipaa-assistant scan cdk.out/`.
+
+**Build from source** instead of `go install`:
+
+```sh
+git clone https://github.com/aws-samples/sample-hipaa-assistant.git
+cd sample-hipaa-assistant
+go build -o hipaa-assistant ./cmd/hipaa-assistant
+./hipaa-assistant scan path/to/template.yaml
 ```
 
 ## Use it in your assistant (MCP)
