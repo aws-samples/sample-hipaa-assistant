@@ -19,6 +19,13 @@ which are the things a new version delivers.
   §164.312(a)(1)** (was Transmission security), and in-transit encryption (OpenSearch node-to-node) maps to
   **§164.312(e)(2)(ii) Encryption** (the impl spec) rather than the bare §164.312(e)(1) standard.
 
+### Changed
+- The MCP server now uses the official Model Context Protocol Go SDK
+  (`github.com/modelcontextprotocol/go-sdk`) instead of a hand-rolled JSON-RPC implementation. This removes
+  the bespoke protocol/transport code (initialize handshake, tools/list, notification and error handling) in
+  favor of the maintained, spec-conformant SDK, with tool input schemas generated from typed Go structs. Tool
+  behavior, output, and grounding are unchanged. A clean client disconnect now exits 0.
+
 ### Added
 - Full 164.308(a)(7) contingency-plan standard in the catalog: disaster recovery (B), emergency mode (C),
   testing and revision (D), and criticality analysis (E) as cited guidance with AWS mappings, so

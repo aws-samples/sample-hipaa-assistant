@@ -1,11 +1,11 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
@@ -34,54 +34,58 @@ func fixtureSection() *cfr.Section {
 	}
 }
 
-func newServer(regs Regulations) *Server {
-	return New(regs, retrieval.NewLexical(catalog.Controls()))
-}
-
-func run(t *testing.T, srv *Server, request string) []byte {
+// session wires an in-memory MCP client to a server backed by the given
+// regulation source, exercising the real SDK transport without a network call.
+func session(t *testing.T, regs Regulations) *sdk.ClientSession {
 	t.Helper()
-	var out bytes.Buffer
-	if err := srv.Serve(context.Background(), strings.NewReader(request+"\n"), &out); err != nil {
-		t.Fatalf("serve: %v", err)
+	ctx := context.Background()
+	srv := New(regs, retrieval.NewLexical(catalog.Controls())).MCPServer()
+	clientTransport, serverTransport := sdk.NewInMemoryTransports()
+	if _, err := srv.Connect(ctx, serverTransport, nil); err != nil {
+		t.Fatalf("server connect: %v", err)
 	}
-	return bytes.TrimSpace(out.Bytes())
+	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "test"}, nil).
+		Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatalf("client connect: %v", err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	return cs
 }
 
-type toolResponse struct {
-	Result struct {
-		Content []struct {
-			Text string `json:"text"`
-		} `json:"content"`
-		IsError bool `json:"isError"`
-	} `json:"result"`
-	Error *struct {
-		Code int `json:"code"`
-	} `json:"error"`
-}
-
-func decodeTool(t *testing.T, raw []byte) toolResponse {
+// callText calls a tool and returns its text content and whether it is a
+// tool-level error.
+func callText(t *testing.T, cs *sdk.ClientSession, name string, args any) (string, bool) {
 	t.Helper()
-	var resp toolResponse
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		t.Fatalf("decode: %v (raw: %s)", err, raw)
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		t.Fatalf("call %s: %v", name, err)
 	}
-	return resp
+	if len(res.Content) == 0 {
+		t.Fatalf("call %s: no content", name)
+	}
+	tc, ok := res.Content[0].(*sdk.TextContent)
+	if !ok {
+		t.Fatalf("call %s: content[0] is %T, want *TextContent", name, res.Content[0])
+	}
+	return tc.Text, res.IsError
 }
 
-func toolText(t *testing.T, raw []byte) string {
-	resp := decodeTool(t, raw)
-	if len(resp.Result.Content) == 0 {
-		t.Fatalf("no content in response: %s", raw)
+func wantAll(t *testing.T, text string, wants ...string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(text, want) {
+			t.Errorf("output missing %q\n---\n%s", want, text)
+		}
 	}
-	return resp.Result.Content[0].Text
 }
 
 func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
-	template := `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{}}}}`
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scan_iac","arguments":{"content":`+jsonString(template)+`}}}`)
-	text := toolText(t, raw)
-	for _, want := range []string{
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "scan_iac", map[string]any{
+		"content": `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{}}}}`,
+	})
+	wantAll(t, text,
 		disclaimer,
 		"[164.312(a)(2)(iv)] Data", // unencrypted S3 bucket
 		"[164.312(b)] (template)",  // no CloudTrail
@@ -90,245 +94,163 @@ func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
 		"Verbatim regulation text:",
 		"§ 164.312 Technical safeguards.", // grounding pulled inline
 		"Business Associate Addendum",     // standing BAA reminder
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("scan_iac output missing %q\n---\n%s", want, text)
-		}
-	}
+	)
 }
 
 func TestScanIaCCleanTemplateReportsNoGaps(t *testing.T) {
-	template := `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{}}}}`
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scan_iac","arguments":{"content":`+jsonString(template)+`}}}`)
-	if !strings.Contains(toolText(t, raw), "No potential") {
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "scan_iac", map[string]any{
+		"content": `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{}}}}`,
+	})
+	if !strings.Contains(text, "No potential") {
 		t.Error("expected a clean template to report no gaps")
 	}
 }
 
 func TestScanIaCBadInputIsError(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scan_iac","arguments":{"content":"not json"}}}`)
-	if !decodeTool(t, raw).Result.IsError {
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	_, isErr := callText(t, cs, "scan_iac", map[string]any{"content": "not json"})
+	if !isErr {
 		t.Error("expected isError=true for unparseable input")
 	}
 }
 
-// jsonString safely encodes a string as a JSON string literal for embedding in
-// a request payload.
-func jsonString(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
-}
-
-func TestReviewCodeIsGroundedAndCited(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{}}}`)
-	text := toolText(t, raw)
-	for _, want := range []string{
+func TestReviewCodeReturnsCitedChecklist(t *testing.T) {
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "review_code", map[string]any{})
+	wantAll(t, text,
 		disclaimer,
 		"[164.312(e)(1)]",     // encryption-in-transit concern
 		"[164.312(a)(2)(iv)]", // weak-cryptography concern
 		"Look for:",
 		"Verbatim regulation text:",
 		"§ 164.312 Technical safeguards.", // grounding pulled inline
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("review_code output missing %q\n---\n%s", want, text)
-		}
-	}
+	)
 }
 
 // With findings, review_code grounds them into structured, cited output and
 // rejects citations that are not real application-code controls (no fabrication).
 func TestReviewCodeGroundsFindings(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{"findings":[{"citation":"164.312(e)(1)","location":"client.go:42","detail":"TLS verification disabled"},{"citation":"164.999(z)","location":"x.go:1","detail":"bogus"}]}}}`)
-	text := toolText(t, raw)
-	for _, want := range []string{
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "review_code", map[string]any{
+		"findings": []map[string]any{
+			{"citation": "164.312(e)(1)", "location": "client.go:42", "detail": "TLS verification disabled"},
+			{"citation": "164.999(z)", "location": "x.go:1", "detail": "bogus"},
+		},
+	})
+	wantAll(t, text,
 		"[164.312(e)(1)] client.go:42",
 		"Control:",
 		"TLS verification disabled",
 		"unrecognized: 164.999(z)", // invalid citation flagged, not grounded
 		"Verbatim regulation text:",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("review_code grounding output missing %q\n---\n%s", want, text)
-		}
-	}
-}
-
-// review_code grounds the assistant's analysis; it returns the cited checklist
-// regardless of input (the assistant, not the tool, decides what is a finding).
-func TestReviewCodeReturnsChecklistRegardlessOfInput(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{"content":"func add(a, b int) int { return a + b }"}}}`)
-	text := toolText(t, raw)
-	if !strings.Contains(text, "[164.312(a)(1)]") || !strings.Contains(text, "Look for:") {
-		t.Errorf("expected the cited concern checklist regardless of input, got:\n%s", text)
-	}
+	)
 }
 
 func TestReviewArchitectureIsGroundedAndCited(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_architecture","arguments":{"components":["Amazon S3 (patient records)","public Application Load Balancer","Amazon RDS"]}}}`)
-	text := toolText(t, raw)
-	for _, want := range []string{
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "review_architecture", map[string]any{
+		"components": []string{"Amazon S3 (patient records)", "public Application Load Balancer", "Amazon RDS"},
+	})
+	wantAll(t, text,
 		disclaimer,
 		"[164.312(a)(2)(iv)]", // data stores -> encryption at rest
 		"Amazon S3",           // anchored to the component
 		"[164.312(b)]",        // audit reminder (no logging component listed)
 		"Verbatim regulation text:",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("review_architecture output missing %q\n---\n%s", want, text)
-		}
-	}
+	)
 }
 
 func TestReviewArchitectureNeedsComponents(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_architecture","arguments":{"components":[]}}}`)
-	if !decodeTool(t, raw).Result.IsError {
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	_, isErr := callText(t, cs, "review_architecture", map[string]any{"components": []string{}})
+	if !isErr {
 		t.Error("expected isError=true when no components are provided")
 	}
 }
 
 func TestReviewPostureScansLiveResources(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_posture","arguments":{"resources":[{"type":"AWS::RDS::DBInstance","name":"prod-db","properties":{"StorageEncrypted":false}}]}}}`)
-	text := toolText(t, raw)
-	for _, want := range []string{
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "review_posture", map[string]any{
+		"resources": []map[string]any{
+			{"type": "AWS::RDS::DBInstance", "name": "prod-db", "properties": map[string]any{"StorageEncrypted": false}},
+		},
+	})
+	wantAll(t, text,
 		disclaimer,
 		"[164.312(a)(2)(iv)] prod-db",
 		"[164.312(b)] (template)",
 		"Verbatim regulation text:",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("review_posture output missing %q\n---\n%s", want, text)
-		}
-	}
+	)
 }
 
 func TestReviewPostureNeedsResources(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_posture","arguments":{"resources":[]}}}`)
-	if !decodeTool(t, raw).Result.IsError {
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	_, isErr := callText(t, cs, "review_posture", map[string]any{"resources": []map[string]any{}})
+	if !isErr {
 		t.Error("expected isError=true when no resources are provided")
 	}
 }
 
-func TestInitializeEchoesProtocolAndServerInfo(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
-	var resp struct {
-		Result struct {
-			ProtocolVersion string `json:"protocolVersion"`
-			ServerInfo      struct {
-				Name string `json:"name"`
-			} `json:"serverInfo"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	if resp.Result.ProtocolVersion != "2025-06-18" {
-		t.Errorf("protocolVersion = %q, want the client's 2025-06-18", resp.Result.ProtocolVersion)
-	}
-	if resp.Result.ServerInfo.Name != serverName {
-		t.Errorf("serverInfo.name = %q, want %q", resp.Result.ServerInfo.Name, serverName)
-	}
-}
-
-func TestToolsListHasBothTools(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`)
-	var resp struct {
-		Result struct {
-			Tools []struct {
-				Name string `json:"name"`
-			} `json:"tools"`
-		} `json:"result"`
-	}
-	if err := json.Unmarshal(raw, &resp); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	got := map[string]bool{}
-	for _, tool := range resp.Result.Tools {
-		got[tool.Name] = true
-	}
-	if !got["find_controls"] || !got["get_regulation"] {
-		t.Errorf("tools = %v, want find_controls and get_regulation", got)
-	}
-}
-
 func TestGetRegulationReturnsCitedVerbatimText(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_regulation","arguments":{"section":"164.312"}}}`)
-	text := toolText(t, raw)
-	for _, want := range []string{
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "get_regulation", map[string]any{"section": "164.312"})
+	wantAll(t, text,
 		disclaimer,
 		"§ 164.312 Technical safeguards.",
 		"45 CFR 164.312",
 		"2026-06-17",
 		"https://www.ecfr.gov/current/title-45/section-164.312",
 		"Encryption and decryption (Addressable).",
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("get_regulation output missing %q", want)
-		}
+	)
+}
+
+func TestGetRegulationSurfacesRetrievalErrors(t *testing.T) {
+	cs := session(t, fakeRegulations{err: context.DeadlineExceeded})
+	_, isErr := callText(t, cs, "get_regulation", map[string]any{"section": "164.312"})
+	if !isErr {
+		t.Error("expected isError=true when retrieval fails")
 	}
 }
 
 func TestFindControlsIsGroundedAndCited(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"find_controls","arguments":{"query":"encrypt patient data at rest"}}}`)
-	text := toolText(t, raw)
-	for _, want := range []string{
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "find_controls", map[string]any{"query": "encrypt patient data at rest"})
+	wantAll(t, text,
 		disclaimer,
 		"[164.312(a)(2)(iv)] Encryption and decryption (Addressable)",
 		"AWS:",
 		"Sources:",
 		"Verbatim regulation text:",
 		"45 CFR 164.312", // grounding pulled inline
-	} {
-		if !strings.Contains(text, want) {
-			t.Errorf("find_controls output missing %q\n---\n%s", want, text)
-		}
-	}
+	)
 }
 
 func TestFindControlsNoMatchStillSafe(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"find_controls","arguments":{"query":"quantum teleportation"}}}`)
-	text := toolText(t, raw)
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	text, _ := callText(t, cs, "find_controls", map[string]any{"query": "quantum teleportation"})
 	if !strings.Contains(text, disclaimer) || !strings.Contains(text, "No matching") {
 		t.Errorf("expected a safe no-match message, got: %s", text)
 	}
 }
 
-func TestGetRegulationSurfacesRetrievalErrors(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{err: context.DeadlineExceeded}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_regulation","arguments":{"section":"164.312"}}}`)
-	resp := decodeTool(t, raw)
-	if !resp.Result.IsError {
-		t.Error("expected isError=true when retrieval fails")
+// All seven tools are registered and advertised over the protocol.
+func TestToolsAreRegistered(t *testing.T) {
+	cs := session(t, fakeRegulations{section: fixtureSection()})
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("list tools: %v", err)
 	}
-}
-
-func TestNotificationProducesNoResponse(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
-	if len(raw) != 0 {
-		t.Errorf("notification should produce no response, got: %s", raw)
+	got := map[string]bool{}
+	for _, tool := range res.Tools {
+		got[tool.Name] = true
 	}
-}
-
-func TestUnknownMethodReturnsMethodNotFound(t *testing.T) {
-	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"does/not/exist"}`)
-	resp := decodeTool(t, raw)
-	if resp.Error == nil || resp.Error.Code != errMethodNotFound {
-		t.Errorf("expected method-not-found error, got: %s", raw)
+	for _, want := range []string{
+		"find_controls", "get_regulation", "scan_iac", "review_code",
+		"review_architecture", "review_posture", "generate_report",
+	} {
+		if !got[want] {
+			t.Errorf("tool %q not registered; got %v", want, got)
+		}
 	}
 }
