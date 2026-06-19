@@ -17,7 +17,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -207,17 +206,29 @@ func (c *Client) get(ctx context.Context, url string) ([]byte, error) {
 	return body, nil
 }
 
-var (
-	markupTagPattern  = regexp.MustCompile(`<[^>]+>`)
-	whitespacePattern = regexp.MustCompile(`\s+`)
-)
-
 // verbatimText strips inline formatting and normalizes layout whitespace while
 // preserving the exact words of the regulation.
 func verbatimText(raw string) string {
-	stripped := markupTagPattern.ReplaceAllString(raw, "")
-	unescaped := html.UnescapeString(stripped)
-	return strings.TrimSpace(whitespacePattern.ReplaceAllString(unescaped, " "))
+	unescaped := html.UnescapeString(stripTags(raw))
+	return strings.Join(strings.Fields(unescaped), " ")
+}
+
+// stripTags removes XML/HTML inline tags (everything from a '<' to the next
+// '>'), leaving the regulation's words intact. A stray '<' with no closing '>'
+// is left as-is.
+func stripTags(s string) string {
+	for {
+		open := strings.IndexByte(s, '<')
+		if open < 0 {
+			break
+		}
+		rel := strings.IndexByte(s[open:], '>')
+		if rel < 0 {
+			break
+		}
+		s = s[:open] + s[open+rel+1:]
+	}
+	return s
 }
 
 // SectionSourceURL returns the public eCFR URL for a Title 45 section. It

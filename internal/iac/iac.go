@@ -10,7 +10,6 @@
 package iac
 
 import (
-	"regexp"
 	"strings"
 )
 
@@ -39,11 +38,9 @@ type rule struct {
 	check        func(Resource) (issue string, flagged bool)
 }
 
-var terraformMarker = regexp.MustCompile(`(?m)^\s*resource\s+"`)
-
 // ScanIaC detects the IaC dialect from the content and returns cited findings.
 func ScanIaC(content []byte) ([]Finding, error) {
-	if terraformMarker.Match(content) {
+	if looksLikeTerraform(content) {
 		resources, err := ParseTerraform(content)
 		if err != nil {
 			return nil, err
@@ -55,6 +52,22 @@ func ScanIaC(content []byte) ([]Finding, error) {
 		return nil, err
 	}
 	return ScanCloudFormation(resources), nil
+}
+
+// looksLikeTerraform reports whether the content has a top-level Terraform
+// `resource "..."` block, which a CloudFormation (JSON/YAML) template never
+// contains.
+func looksLikeTerraform(content []byte) bool {
+	for _, line := range strings.Split(string(content), "\n") {
+		t := strings.TrimSpace(line)
+		if !strings.HasPrefix(t, "resource") {
+			continue
+		}
+		if rest := strings.TrimSpace(t[len("resource"):]); strings.HasPrefix(rest, `"`) {
+			return true
+		}
+	}
+	return false
 }
 
 // ScanCloudFormation applies the CloudFormation rules to normalized resources.

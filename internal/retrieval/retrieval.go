@@ -7,7 +7,6 @@
 package retrieval
 
 import (
-	"regexp"
 	"sort"
 	"strings"
 
@@ -32,8 +31,6 @@ type LexicalRetriever struct {
 	controls  []catalog.Control
 	haystacks []string
 }
-
-var termPattern = regexp.MustCompile(`[a-z0-9.]+`)
 
 // NewLexical builds a retriever over the given controls.
 func NewLexical(controls []catalog.Control) *LexicalRetriever {
@@ -67,12 +64,15 @@ func (r *LexicalRetriever) Search(query string) []Result {
 }
 
 // distinctTerms lowercases the query and returns unique terms of at least three
-// characters, which keeps useful short tokens (iam, tls, mfa, kms) while
-// dropping noise words (in, of, at, to).
+// characters, splitting on anything that is not a letter, digit, or dot. That
+// keeps useful short tokens (iam, tls, mfa, kms) while dropping noise words.
 func distinctTerms(query string) []string {
+	isTermChar := func(r rune) bool {
+		return (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '.'
+	}
 	seen := map[string]bool{}
 	var terms []string
-	for _, term := range termPattern.FindAllString(strings.ToLower(query), -1) {
+	for _, term := range strings.FieldsFunc(strings.ToLower(query), func(r rune) bool { return !isTermChar(r) }) {
 		if len(term) >= 3 && !seen[term] {
 			seen[term] = true
 			terms = append(terms, term)

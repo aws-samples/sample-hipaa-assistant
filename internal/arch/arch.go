@@ -9,10 +9,7 @@
 // never that the architecture is or is not compliant.
 package arch
 
-import (
-	"regexp"
-	"strings"
-)
+import "strings"
 
 // Note is one applicable control and why it applies to this architecture.
 type Note struct {
@@ -26,21 +23,39 @@ var (
 	publicKeywords = []string{"public", "internet", "internet-facing", "cloudfront",
 		"api gateway", "load balancer", "alb", "nlb", "elb", "ingress"}
 	auditKeywords = []string{"cloudtrail", "cloudwatch", "logging", "logs", "audit", "config"}
-
-	// Word-boundary matchers so a keyword matches a whole token, not a substring
-	// (for example "public" must not match inside "Republic").
-	dataStoreRE = wordRegexp(dataStoreKeywords)
-	publicRE    = wordRegexp(publicKeywords)
-	auditRE     = wordRegexp(auditKeywords)
 )
 
-// wordRegexp builds a case-insensitive, word-boundary alternation over keywords.
-func wordRegexp(keywords []string) *regexp.Regexp {
-	parts := make([]string, len(keywords))
-	for i, k := range keywords {
-		parts[i] = regexp.QuoteMeta(k)
+// matchesAny reports whether the component contains any keyword as a whole
+// token. Both sides are normalized (lowercased, every non-alphanumeric run
+// folded to a single space) and matched on space boundaries, so "public"
+// matches "public ALB" but not "Republic", and multi-word keywords like
+// "load balancer" still match.
+func matchesAny(component string, keywords []string) bool {
+	haystack := " " + normalize(component) + " "
+	for _, k := range keywords {
+		if strings.Contains(haystack, " "+normalize(k)+" ") {
+			return true
+		}
 	}
-	return regexp.MustCompile(`(?i)\b(` + strings.Join(parts, "|") + `)\b`)
+	return false
+}
+
+// normalize lowercases s and collapses every run of non-alphanumeric characters
+// into a single space.
+func normalize(s string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			space = false
+		case !space:
+			b.WriteByte(' ')
+			space = true
+		}
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // Review returns the applicable Technical Safeguards for the given components.
@@ -48,13 +63,13 @@ func Review(components []string) []Note {
 	var dataStores, public []string
 	hasAudit := false
 	for _, c := range components {
-		if dataStoreRE.MatchString(c) {
+		if matchesAny(c, dataStoreKeywords) {
 			dataStores = append(dataStores, c)
 		}
-		if publicRE.MatchString(c) {
+		if matchesAny(c, publicKeywords) {
 			public = append(public, c)
 		}
-		if auditRE.MatchString(c) {
+		if matchesAny(c, auditKeywords) {
 			hasAudit = true
 		}
 	}

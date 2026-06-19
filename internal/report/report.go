@@ -70,10 +70,6 @@ func citedSections(citations []string) []string {
 	return sections
 }
 
-func formatSources(sources []catalog.Source) string {
-	return catalog.FormatSources(sources)
-}
-
 // Markdown renders a self-grounding report; verbatim CFR text is appended once.
 func Markdown(ctx context.Context, items []Item, regs Regulations) (string, error) {
 	var b strings.Builder
@@ -92,7 +88,7 @@ func Markdown(ctx context.Context, items []Item, regs Regulations) (string, erro
 	b.WriteString("## Findings by control\n\n")
 	for _, citation := range citations {
 		if control, ok := catalog.ByCitation(citation); ok {
-			fmt.Fprintf(&b, "### %s %s (%s)\n\nSources: %s\n\n", citation, control.Label, control.Designation, formatSources(control.Sources))
+			fmt.Fprintf(&b, "### %s %s (%s)\n\nSources: %s\n\n", citation, control.Label, control.Designation, catalog.FormatSources(control.Sources))
 		} else {
 			fmt.Fprintf(&b, "### %s\n\n", citation)
 		}
@@ -197,7 +193,7 @@ func HTML(ctx context.Context, items []Item, regs Regulations) (string, error) {
 		for _, citation := range citations {
 			if control, ok := catalog.ByCitation(citation); ok {
 				fmt.Fprintf(&b, `<h3>%s %s (%s)</h3>`, html.EscapeString(citation), html.EscapeString(control.Label), html.EscapeString(string(control.Designation)))
-				b.WriteString(`<p class="sources">Sources: ` + html.EscapeString(formatSources(control.Sources)) + `</p>`)
+				b.WriteString(`<p class="sources">Sources: ` + html.EscapeString(catalog.FormatSources(control.Sources)) + `</p>`)
 			} else {
 				fmt.Fprintf(&b, `<h3>%s</h3>`, html.EscapeString(citation))
 			}
