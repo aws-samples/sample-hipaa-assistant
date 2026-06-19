@@ -1,5 +1,5 @@
 # Compiled binaries and build output
-/hipaa-advisor
+/hipaa-assistant
 /bin/
 /dist/
 *.exe

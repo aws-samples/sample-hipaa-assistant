@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/catalog"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/cfr"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/retrieval"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/catalog"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/cfr"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/retrieval"
 )
 
 type fakeRegulations struct {

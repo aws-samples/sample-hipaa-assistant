@@ -25,7 +25,7 @@ import (
 
 const (
 	ecfrBaseURL     = "https://www.ecfr.gov"
-	userAgentHeader = "hipaa-advisor (HIPAA compliance guidance; +https://gitlab.aws.dev/lralic/sample-hipaa-advisor)"
+	userAgentHeader = "hipaa-assistant (HIPAA compliance guidance; +https://gitlab.aws.dev/lralic/sample-hipaa-assistant)"
 	publicWelfare   = "45" // CFR Title 45 (Public Welfare) contains the HIPAA rules.
 )
 
@@ -56,7 +56,7 @@ func NewClient() *Client {
 	}
 	return &Client{
 		httpClient: &http.Client{Timeout: 30 * time.Second},
-		cacheDir:   filepath.Join(cacheRoot, "hipaa-advisor", "cfr"),
+		cacheDir:   filepath.Join(cacheRoot, "hipaa-assistant", "cfr"),
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/iac"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/iac"
 )
 
 // Result holds the findings for one scanned file.

@@ -1,4 +1,4 @@
-// Command hipaa-advisor serves CFR-grounded HIPAA Security Rule guidance.
+// Command hipaa-assistant serves CFR-grounded HIPAA Security Rule guidance.
 //
 // It provides cited guidance, not legal advice, and does not guarantee HIPAA
 // compliance.
@@ -11,12 +11,12 @@ import (
 	"os"
 	"runtime/debug"
 
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/catalog"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/cfr"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/mcp"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/report"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/retrieval"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/scan"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/catalog"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/cfr"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/mcp"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/report"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/retrieval"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/scan"
 )
 
 const disclaimer = "Guidance only. Not legal advice; does not guarantee HIPAA compliance."
@@ -59,13 +59,13 @@ func buildVersion() string {
 	return "dev"
 }
 
-const usage = `hipaa-advisor - CFR-grounded HIPAA Security Rule guidance
+const usage = `hipaa-assistant - CFR-grounded HIPAA Security Rule guidance
 
 Usage:
-  hipaa-advisor mcp                Run the MCP server over stdio (Kiro, Amazon Q, Claude, Cline)
-  hipaa-advisor scan [--fail-on-findings] <file|dir>...   Scan CloudFormation/Terraform for potential HIPAA issues
-  hipaa-advisor report [--format html|md|csv] [--out f] <file|dir>...   Generate a compliance report
-  hipaa-advisor version            Print the version
+  hipaa-assistant mcp                Run the MCP server over stdio (Kiro, Amazon Q, Claude, Cline)
+  hipaa-assistant scan [--fail-on-findings] <file|dir>...   Scan CloudFormation/Terraform for potential HIPAA issues
+  hipaa-assistant report [--format html|md|csv] [--out f] <file|dir>...   Generate a compliance report
+  hipaa-assistant version            Print the version
 
 Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
@@ -77,11 +77,11 @@ func main() {
 	}
 	switch os.Args[1] {
 	case "version", "-v", "--version":
-		fmt.Println("hipaa-advisor", buildVersion())
+		fmt.Println("hipaa-assistant", buildVersion())
 	case "mcp":
 		server := mcp.New(cfr.NewClient(), retrieval.NewLexical(catalog.Controls()))
 		if err := server.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "hipaa-advisor:", err)
+			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 			os.Exit(1)
 		}
 	case "scan":
@@ -106,13 +106,13 @@ func runScan(args []string) int {
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: hipaa-advisor scan [--fail-on-findings] <file|dir>...")
+		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant scan [--fail-on-findings] <file|dir>...")
 		return 2
 	}
 
 	results, err := scan.Paths(paths)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-advisor:", err)
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
 
@@ -150,13 +150,13 @@ func runReport(args []string) int {
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: hipaa-advisor report [--format html|md|csv] [--out file] <file|dir>...")
+		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant report [--format html|md|csv] [--out file] <file|dir>...")
 		return 2
 	}
 
 	results, err := scan.Paths(paths)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-advisor:", err)
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
 	items := reportItems(results)
@@ -171,11 +171,11 @@ func runReport(args []string) int {
 	case "csv":
 		output, err = report.CSV(items)
 	default:
-		fmt.Fprintln(os.Stderr, "hipaa-advisor: unknown --format", *format, "(use html, md, or csv)")
+		fmt.Fprintln(os.Stderr, "hipaa-assistant: unknown --format", *format, "(use html, md, or csv)")
 		return 2
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-advisor:", err)
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
 
@@ -184,7 +184,7 @@ func runReport(args []string) int {
 		return 0
 	}
 	if err := os.WriteFile(*outPath, []byte(output), 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-advisor:", err)
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
 	fmt.Fprintln(os.Stderr, "wrote", *outPath)

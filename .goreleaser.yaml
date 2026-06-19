@@ -2,7 +2,7 @@
 # tag, or via the release workflow. See https://goreleaser.com.
 version: 2
 
-project_name: hipaa-advisor
+project_name: hipaa-assistant
 
 before:
   hooks:
@@ -10,9 +10,9 @@ before:
     - go test ./...
 
 builds:
-  - id: hipaa-advisor
-    main: ./cmd/hipaa-advisor
-    binary: hipaa-advisor
+  - id: hipaa-assistant
+    main: ./cmd/hipaa-assistant
+    binary: hipaa-assistant
     env:
       - CGO_ENABLED=0
     goos: [linux, darwin, windows]

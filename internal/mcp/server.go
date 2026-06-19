@@ -13,17 +13,17 @@ import (
 	"io"
 	"strings"
 
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/arch"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/catalog"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/cfr"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/code"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/iac"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/report"
-	"gitlab.aws.dev/lralic/sample-hipaa-advisor/internal/retrieval"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/arch"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/catalog"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/cfr"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/code"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/iac"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/report"
+	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/retrieval"
 )
 
 const (
-	serverName            = "hipaa-advisor"
+	serverName            = "hipaa-assistant"
 	serverVersion         = "0.1.0"
 	defaultProtocol       = "2024-11-05"
 	disclaimer            = "Guidance only. This is not legal advice and does not guarantee HIPAA compliance."
@@ -179,7 +179,7 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "generate_report",
-			"description": "Generate a self-grounding HIPAA Security Rule guidance report (Markdown) from CloudFormation or Terraform: findings, remediation, and the verbatim CFR inline, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-advisor report --format html|csv'.",
+			"description": "Generate a self-grounding HIPAA Security Rule guidance report (Markdown) from CloudFormation or Terraform: findings, remediation, and the verbatim CFR inline, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-assistant report --format html|csv'.",
 			"inputSchema": schema("content", stringArg("The infrastructure-as-code to report on (CloudFormation JSON/YAML or Terraform HCL).")),
 		},
 		{

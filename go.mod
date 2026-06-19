@@ -1,4 +1,4 @@
-module gitlab.aws.dev/lralic/sample-hipaa-advisor
+module gitlab.aws.dev/lralic/sample-hipaa-assistant
 
 go 1.26.1
 
