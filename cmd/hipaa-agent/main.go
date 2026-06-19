@@ -22,7 +22,7 @@ const usage = `hipaa-agent - CFR-grounded HIPAA Security Rule guidance
 
 Usage:
   hipaa-agent mcp                Run the MCP server over stdio (Kiro, Amazon Q, Claude, Cline)
-  hipaa-agent scan <file.json>   Scan a CloudFormation (JSON) template for potential HIPAA gaps
+  hipaa-agent scan <file>        Scan a CloudFormation (JSON or YAML) template for potential HIPAA gaps
 
 Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
@@ -61,7 +61,7 @@ func scan(path string) error {
 	if err != nil {
 		return err
 	}
-	resources, err := iac.ParseCloudFormationJSON(data)
+	resources, err := iac.ParseCloudFormation(data)
 	if err != nil {
 		return err
 	}

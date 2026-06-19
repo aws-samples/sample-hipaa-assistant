@@ -23,7 +23,7 @@ const cleanTemplate = `{
 
 func scanCFN(t *testing.T, template string) []Finding {
 	t.Helper()
-	resources, err := ParseCloudFormationJSON([]byte(template))
+	resources, err := ParseCloudFormation([]byte(template))
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -79,9 +79,39 @@ func TestScanIsDeterministic(t *testing.T) {
 	}
 }
 
-func TestParseCloudFormationJSONError(t *testing.T) {
-	if _, err := ParseCloudFormationJSON([]byte("{not json")); err == nil {
+func TestParseCloudFormationError(t *testing.T) {
+	if _, err := ParseCloudFormation([]byte("{not valid")); err == nil {
 		t.Error("expected error for malformed template")
+	}
+	if _, err := ParseCloudFormation([]byte("Description: no resources here")); err == nil {
+		t.Error("expected error for a template with no Resources section")
+	}
+}
+
+// YAML templates use short-form intrinsics (!Ref, !Sub) that carry custom tags;
+// parsing must tolerate them and still apply the rules.
+func TestScanCloudFormationYAML(t *testing.T) {
+	const yamlTemplate = `
+Resources:
+  RawData:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Ref DataBucketName
+  Db:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      StorageEncrypted: false
+      DBName: !Sub "${Env}-db"
+`
+	got := citationsByResource(scanCFN(t, yamlTemplate))
+	if !contains(got["RawData"], "164.312(a)(2)(iv)") {
+		t.Errorf("RawData: expected encryption finding, got %v", got["RawData"])
+	}
+	if !contains(got["Db"], "164.312(a)(2)(iv)") {
+		t.Errorf("Db: expected encryption finding, got %v", got["Db"])
+	}
+	if !contains(got["(template)"], "164.312(b)") {
+		t.Errorf("(template): expected audit-control finding, got %v", got["(template)"])
 	}
 }
 
