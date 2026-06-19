@@ -435,6 +435,61 @@ var cloudformationRules = []rule{
 			return "", false
 		},
 	},
+	{
+		resourceType: "AWS::Neptune::DBCluster",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set StorageEncrypted: true with a KMS key so graph data (for example a GraphRAG knowledge graph) is encrypted at rest.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["StorageEncrypted"]) {
+				return "Neptune DB cluster does not set StorageEncrypted=true; encrypt ePHI at rest.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::Neptune::DBCluster",
+		citation:     "164.308(a)(7)(ii)(A)",
+		remediation:  "Set BackupRetentionPeriod to a non-zero number of days (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
+		check: func(r Resource) (string, bool) {
+			if isZeroNumber(r.Properties["BackupRetentionPeriod"]) {
+				return "Neptune DB cluster sets BackupRetentionPeriod=0, disabling automated backups; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::MemoryDB::Cluster",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set KmsKeyId to a customer-managed KMS key. MemoryDB encrypts at rest with an AWS-owned key by default; a customer-managed key gives you key control, rotation, and audit for ePHI in this vector/cache store.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["KmsKeyId"]) {
+				return "MemoryDB cluster sets no customer-managed KmsKeyId; data uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::MemoryDB::Cluster",
+		citation:     "164.312(e)(2)(ii)",
+		remediation:  "Remove TLSEnabled: false (TLS is on by default) so ePHI is encrypted in transit to and within the cluster.",
+		check: func(r Resource) (string, bool) {
+			if v, ok := r.Properties["TLSEnabled"]; ok && !isTrue(v) {
+				return "MemoryDB cluster sets TLSEnabled=false, disabling in-transit encryption; require TLS for ePHI in transit.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::Omics::ReferenceStore",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set SseConfig with a customer-managed KMS key so reference genome data is encrypted under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if _, ok := r.Properties["SseConfig"]; !ok {
+				return "HealthOmics reference store sets no SseConfig; data is encrypted with an AWS-owned key by default. Consider a customer-managed key.", true
+			}
+			return "", false
+		},
+	},
 }
 
 var terraformRules = []rule{
@@ -632,6 +687,50 @@ var terraformRules = []rule{
 		check: func(r Resource) (string, bool) {
 			if isZeroNumber(r.Properties["backup_retention_period"]) {
 				return "aws_rds_cluster sets backup_retention_period = 0, disabling automated backups; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_neptune_cluster",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set storage_encrypted = true with a kms_key_arn so graph data (for example a GraphRAG knowledge graph) is encrypted at rest.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["storage_encrypted"]) {
+				return "aws_neptune_cluster does not set storage_encrypted = true; encrypt ePHI at rest.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_neptune_cluster",
+		citation:     "164.308(a)(7)(ii)(A)",
+		remediation:  "Set backup_retention_period to a non-zero number of days (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
+		check: func(r Resource) (string, bool) {
+			if isZeroNumber(r.Properties["backup_retention_period"]) {
+				return "aws_neptune_cluster sets backup_retention_period = 0, disabling automated backups; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_memorydb_cluster",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_arn to a customer-managed KMS key. MemoryDB encrypts at rest with an AWS-owned key by default; a customer-managed key gives you key control, rotation, and audit for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["kms_key_arn"]) {
+				return "aws_memorydb_cluster sets no customer-managed kms_key_arn; data uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_memorydb_cluster",
+		citation:     "164.312(e)(2)(ii)",
+		remediation:  "Remove tls_enabled = false (TLS is on by default) so ePHI is encrypted in transit to and within the cluster.",
+		check: func(r Resource) (string, bool) {
+			if v, ok := r.Properties["tls_enabled"]; ok && !isTrue(v) {
+				return "aws_memorydb_cluster sets tls_enabled = false, disabling in-transit encryption; require TLS for ePHI in transit.", true
 			}
 			return "", false
 		},

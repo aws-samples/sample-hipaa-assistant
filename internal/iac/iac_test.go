@@ -643,3 +643,79 @@ resource "aws_cloudtrail" "trail" {
 		t.Errorf("vectors: expected encryption and backup findings, got %v", got["vectors"])
 	}
 }
+
+func TestScanFlagsNeptuneMemoryDBOmicsCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Graph":  {"Type": "AWS::Neptune::DBCluster", "Properties": {"BackupRetentionPeriod": 0}},
+    "Cache":  {"Type": "AWS::MemoryDB::Cluster", "Properties": {"TLSEnabled": false}},
+    "RefGen": {"Type": "AWS::Omics::ReferenceStore", "Properties": {}},
+    "Trail":  {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	got := citationsByResource(scanCFN(t, cfn))
+	if !contains(got["Graph"], "164.312(a)(2)(iv)") || !contains(got["Graph"], "164.308(a)(7)(ii)(A)") {
+		t.Errorf("Graph (Neptune): expected encryption and backup findings, got %v", got["Graph"])
+	}
+	if !contains(got["Cache"], "164.312(a)(2)(iv)") || !contains(got["Cache"], "164.312(e)(2)(ii)") {
+		t.Errorf("Cache (MemoryDB): expected at-rest and in-transit findings, got %v", got["Cache"])
+	}
+	if !contains(got["RefGen"], "164.312(a)(2)(iv)") {
+		t.Errorf("RefGen (Omics): expected encryption-at-rest advisory, got %v", got["RefGen"])
+	}
+}
+
+func TestCleanNeptuneMemoryDBOmicsCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Graph":  {"Type": "AWS::Neptune::DBCluster", "Properties": {"StorageEncrypted": true, "BackupRetentionPeriod": 7}},
+    "Cache":  {"Type": "AWS::MemoryDB::Cluster", "Properties": {"KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc", "TLSEnabled": true}},
+    "RefGen": {"Type": "AWS::Omics::ReferenceStore", "Properties": {"SseConfig": {"Type": "KMS"}}},
+    "Trail":  {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	if f := scanCFN(t, cfn); len(f) != 0 {
+		t.Errorf("expected no findings for encrypted, backed-up resources, got %v", f)
+	}
+}
+
+// MemoryDB TLS is on by default; an absent TLSEnabled must not be flagged.
+func TestMemoryDBAbsentTLSNotFlaggedCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Cache": {"Type": "AWS::MemoryDB::Cluster", "Properties": {"KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"}},
+    "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	for _, f := range scanCFN(t, cfn) {
+		if f.Citation == "164.312(e)(2)(ii)" {
+			t.Errorf("absent TLSEnabled (defaults true) should not be flagged, got %+v", f)
+		}
+	}
+}
+
+func TestScanFlagsNeptuneMemoryDBTerraform(t *testing.T) {
+	const tf = `
+resource "aws_neptune_cluster" "graph" {
+  storage_encrypted       = false
+  backup_retention_period = 0
+}
+resource "aws_memorydb_cluster" "cache" {
+  tls_enabled = false
+}
+resource "aws_cloudtrail" "trail" {
+  name = "main"
+}
+`
+	resources, err := ParseTerraform([]byte(tf))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := citationsByResource(ScanTerraform(resources))
+	if !contains(got["graph"], "164.312(a)(2)(iv)") || !contains(got["graph"], "164.308(a)(7)(ii)(A)") {
+		t.Errorf("graph: expected encryption and backup findings, got %v", got["graph"])
+	}
+	if !contains(got["cache"], "164.312(a)(2)(iv)") || !contains(got["cache"], "164.312(e)(2)(ii)") {
+		t.Errorf("cache: expected at-rest and in-transit findings, got %v", got["cache"])
+	}
+}
