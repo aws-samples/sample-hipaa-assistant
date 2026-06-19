@@ -21,13 +21,14 @@ the design decisions and the reasoning behind them.
 
 ## Why this matters
 
-HCLS startups building on AWS tell us the same things. The shared-responsibility model is the most
-commonly cited point of confusion: AWS secures the cloud, but the customer secures everything they
-build in it. Reaching HIPAA readiness on AWS commonly takes around eight months. Governance, risk, and
-compliance (GRC) platforms often cost between $7,500 and $80,000 per year, which is a real burden for an
-early-stage company. And the risk that actually causes breaches is rarely the regulation itself; it is
-misconfiguration and human error. The 2025 IBM Cost of a Data Breach report puts the average healthcare
-breach at $7.42 million.
+HCLS startups building on AWS run into the same obstacles. A frequent point of confusion is the
+shared-responsibility model: AWS secures the cloud, but the customer secures everything they build in
+it. Building and documenting the required controls takes time, and compliance automation (GRC)
+platforms commonly cost five figures per year (per third-party pricing summaries; vendors rarely
+publish list prices), a real burden for an early-stage company. The costliest risks come from
+misconfiguration and weak access controls rather than the regulation itself: IBM's 2025 Cost of a Data
+Breach Report found the average healthcare breach costs $7.42 million, the highest of any industry for
+the fourteenth consecutive year.
 
 Underneath all of this sits an interpretation gap. The Security Rule is written in deliberately flexible
 language: implementation specifications are labeled "Required" or "Addressable," and controls must be
@@ -51,9 +52,10 @@ regulation &rarr; architecture &rarr; action gap with verifiable citations.
    [eCFR API](https://www.ecfr.gov/developers), never hardcoded or paraphrased. Every result carries its
    citation, the published version date, and a source URL.
 2. **Deterministic, citation-exact retrieval.** For legal text, you want exact, traceable, reproducible
-   retrieval, not fuzzy similarity. This directly avoids the "citation inadequacy" failure mode that makes
-   general-purpose retrieval unsuitable for regulated work. A clean interface leaves room to add a semantic
-   layer over the larger interpretation corpus later.
+   retrieval, not fuzzy similarity. Embedding-based search returns approximate matches, which is the wrong
+   tradeoff when every claim must trace to a specific regulatory citation; structured retrieval returns the
+   exact section or nothing. A clean interface leaves room to add a semantic layer over the larger
+   interpretation corpus later.
 3. **Bring your own assistant.** The reasoning layer is the AI assistant the user already runs (Kiro,
    Amazon Q, Claude, Cline). `hipaa-agent` ships no model, so it costs almost nothing to operate and keeps a
    small, auditable surface. The assistant calls deterministic tools; the tools enforce the citations.
@@ -114,6 +116,20 @@ Addressable nuance, with the verbatim CFR pulled inline. A credibility audit re-
 onto living sources, and we confirmed the design stays complementary to AWS Continuum (vulnerability
 lifecycle) and the AWS MCP Server (live AWS access we compose with for posture scanning, rather than
 handling credentials ourselves).
+
+## Sources
+
+- HIPAA Security Rule, 45 CFR Part 164 Subpart C, via the eCFR API (the verbatim text this tool
+  retrieves and the source of the "Required" / "Addressable" / "reasonable and appropriate" language):
+  <https://www.ecfr.gov/current/title-45/part-164>
+- IBM, *Cost of a Data Breach Report 2025* (healthcare averages $7.42M, the highest of any industry):
+  <https://www.ibm.com/reports/data-breach> (corroborated by HIPAA Journal and Infosecurity Magazine).
+- AWS HIPAA Compliance and the HIPAA Eligible Services Reference:
+  <https://aws.amazon.com/compliance/hipaa-compliance/> and
+  <https://aws.amazon.com/compliance/hipaa-eligible-services-reference/>
+- AWS Continuum and the AWS MCP Server (Agent Toolkit for AWS), per the AWS announcements.
+
+Compliance-platform pricing reflects third-party pricing summaries; vendors rarely publish list prices.
 
 ## Conclusion
 

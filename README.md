@@ -17,11 +17,12 @@ source URL you can verify yourself.
 
 ## Why
 
-Healthcare startups on AWS hit the same wall: the shared-responsibility line is confusing, reaching
-HIPAA readiness commonly takes months, GRC platforms cost five figures a year, and the real risk is
-misconfiguration, not the regulation itself. The hard part is the interpretation gap, translating
-abstract regulatory language ("addressable" vs "required," "reasonable and appropriate") into a
-specific AWS architecture and configuration.
+Healthcare startups on AWS hit the same wall: the shared-responsibility line is confusing, building
+and documenting the required controls takes time, compliance-automation platforms commonly cost five
+figures a year, and the costliest risks come from misconfiguration rather than the regulation itself.
+The hard part is the interpretation gap, translating abstract regulatory language ("addressable" vs
+"required," "reasonable and appropriate," all terms from the rule itself) into a specific AWS
+architecture and configuration.
 
 Existing tools sit at the extremes: AWS Config and Security Hub report opaque posture without the
 regulation behind it; GRC SaaS is expensive and checklist-oriented; OSS scanners check config
