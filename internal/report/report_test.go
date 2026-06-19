@@ -1,52 +1,40 @@
 package report
 
 import (
-	"context"
 	"encoding/csv"
 	"strings"
 	"testing"
-
-	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
 )
-
-type fakeRegs struct{}
-
-func (fakeRegs) Section(context.Context, string) (*cfr.Section, error) {
-	return &cfr.Section{
-		Citation:    "45 CFR 164.312",
-		Heading:     "§ 164.312 Technical safeguards.",
-		Paragraphs:  []string{"(a)(1) Standard: Access control. Implement technical policies..."},
-		VersionDate: "2026-06-17",
-		SourceURL:   "https://www.ecfr.gov/current/title-45/section-164.312",
-	}, nil
-}
 
 func sampleItems() []Item {
 	return []Item{
 		{Source: "infra/main.tf: aws_db_instance.db", Citation: "164.312(a)(2)(iv)", Issue: "Not encrypted at rest.", Remediation: "Set storage_encrypted = true."},
-		{Source: "infra/template.json: (template)", Citation: "164.312(b)", Issue: "No trail.", Remediation: "Add CloudTrail."},
+		{Source: "Account-level", Citation: "164.312(b)", Issue: "No trail.", Remediation: "Add CloudTrail."},
 	}
 }
 
-func TestMarkdownIsSelfGrounding(t *testing.T) {
-	out, err := Markdown(context.Background(), sampleItems(), fakeRegs{})
+func TestMarkdownStructure(t *testing.T) {
+	out, err := Markdown(sampleItems())
 	if err != nil {
 		t.Fatalf("Markdown: %v", err)
 	}
 	for _, want := range []string{
 		"not legal advice",
 		"Business Associate Addendum",
-		"### 164.312(a)(2)(iv) Encryption and decryption (Addressable)",
-		"infra/main.tf: aws_db_instance.db",
+		"## Findings (2)",
+		"- **[164.312(a)(2)(iv)] infra/main.tf: aws_db_instance.db** — Not encrypted at rest.",
 		"Remediation: Set storage_encrypted = true.",
-		"## Verbatim regulation text",
-		"2026-06-17",
-		"https://www.ecfr.gov/current/title-45/section-164.312",
-		"> (a)(1) Standard: Access control.",
+		"Reference: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("markdown missing %q", want)
 		}
+	}
+	if strings.Contains(out, "Verbatim regulation text") {
+		t.Error("report should no longer dump verbatim regulation text")
+	}
+	if strings.Contains(out, "### ") {
+		t.Error("report should be a flat list, not grouped under control headings")
 	}
 }
 
@@ -88,7 +76,7 @@ func TestCSVGuardsAgainstFormulaInjection(t *testing.T) {
 }
 
 func TestHTMLIsSelfContainedWithCSVDownload(t *testing.T) {
-	out, err := HTML(context.Background(), sampleItems(), fakeRegs{})
+	out, err := HTML(sampleItems())
 	if err != nil {
 		t.Fatalf("HTML: %v", err)
 	}
@@ -98,29 +86,30 @@ func TestHTMLIsSelfContainedWithCSVDownload(t *testing.T) {
 		`id="downloadCsv"`,
 		"const csvData=",
 		"164.312(a)(2)(iv)",
-		"<blockquote>",
-		`href="https://www.ecfr.gov/current/title-45/section-164.312"`,
+		`href="https://www.ecfr.gov/current/title-45/section-164.312#p-164.312`, // eCFR paragraph deep link
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("html missing %q", want)
 		}
 	}
+	if strings.Contains(out, "<blockquote>") {
+		t.Error("report should no longer render verbatim regulation blockquotes")
+	}
 }
 
 func TestEmptyReportIsSafe(t *testing.T) {
-	md, _ := Markdown(context.Background(), nil, fakeRegs{})
+	md, _ := Markdown(nil)
 	if !strings.Contains(md, "No potential issues were reported") {
 		t.Error("expected a safe empty-report message in markdown")
 	}
-	htmlOut, _ := HTML(context.Background(), nil, fakeRegs{})
+	htmlOut, _ := HTML(nil)
 	if !strings.Contains(htmlOut, "No potential issues were reported") {
 		t.Error("expected a safe empty-report message in html")
 	}
 }
 
 // Untrusted finding fields (for example a crafted resource name) must be
-// escaped by html/template, never rendered as live markup, in both the HTML
-// body and the embedded CSV download literal.
+// escaped by html/template, never rendered as live markup.
 func TestHTMLEscapesUntrustedFields(t *testing.T) {
 	items := []Item{{
 		Source:      `<script>alert('xss')</script>`,
@@ -128,7 +117,7 @@ func TestHTMLEscapesUntrustedFields(t *testing.T) {
 		Issue:       `<img src=x onerror=alert(1)>`,
 		Remediation: "fix",
 	}}
-	out, err := HTML(context.Background(), items, fakeRegs{})
+	out, err := HTML(items)
 	if err != nil {
 		t.Fatalf("HTML: %v", err)
 	}

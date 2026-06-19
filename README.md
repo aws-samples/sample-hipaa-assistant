@@ -128,7 +128,7 @@ it handles patient data?"* Every answer carries the citation, version date, and 
 | `review_code` | Return the cited HIPAA concerns to check when reviewing application code; the assistant does the analysis. |
 | `review_architecture` | Map diagram components to the controls that apply and what to verify. |
 | `review_posture` | Review already-deployed resources, gathered read-only — no credentials handled. |
-| `generate_report` | Produce a self-grounding report for a compliance officer. |
+| `generate_report` | Produce a shareable findings report (cited to eCFR) for a compliance officer. |
 
 ## What it checks
 
@@ -175,8 +175,8 @@ emits findings as JSON.
 hipaa-assistant report --format html --out report.html infra/   # also: md | csv
 ```
 
-A self-grounding report carrying findings, remediation, and the verbatim CFR inline — ready to hand to a
-compliance officer.
+A shareable findings report — findings, remediation, and a link to each cited eCFR paragraph — ready to hand
+to a compliance officer.
 
 ## Scope
 

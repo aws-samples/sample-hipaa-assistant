@@ -15,6 +15,10 @@ which are the things a new version delivers.
 - `scan --verbose` restores the full issue/remediation/verify block; the default text output is now compact.
 
 ### Changed
+- The report (`report` and `generate_report`) is now a clean, flat findings list. It previously grouped
+  findings under per-control headings, listed each control's NIST/AWS source names, and appended a verbatim
+  dump of every cited CFR section — which read as a confusing wall. Each finding now shows its citation,
+  source, remediation, and a link to the exact eCFR paragraph; the report runs fully offline (no eCFR fetch).
 - Internal consistency (no duplicated definitions that can drift): a single `catalog.Disclaimer` is used by
   every surface — it was defined three times with divergent wording — and a single `report.ItemsFrom` builds
   report items for both the CLI and the MCP server (the mapping had been duplicated).

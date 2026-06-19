@@ -112,13 +112,6 @@ const BAAReminder = "Reminder [164.308(b)(1)]: AWS may store, process, or transm
 	"accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; " +
 	"hipaa-assistant cannot verify this for you."
 
-// JourneyNote positions the tool within a broader HIPAA program: it is a
-// pre-deploy, educational companion, not a compliance determination, and pairs
-// with AWS's live, continuous controls.
-var JourneyNote = "An assistant for your HIPAA compliance journey, not a compliance determination. " +
-	"Pair it with the AWS Config HIPAA conformance pack and AWS Security Hub for continuous, live " +
-	"coverage of deployed resources: " + awsConfigHipaaPack.URL
-
 var technicalSafeguards = []Control{
 	{
 		Citation:    "164.312(a)(1)",

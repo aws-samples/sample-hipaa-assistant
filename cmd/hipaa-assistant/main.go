@@ -259,13 +259,12 @@ func runReport(args []string) int {
 	}
 	items := report.ItemsFrom(results)
 
-	ctx := context.Background()
 	var output string
 	switch *format {
 	case "html":
-		output, err = report.HTML(ctx, items, cfr.NewClient())
+		output, err = report.HTML(items)
 	case "md", "markdown":
-		output, err = report.Markdown(ctx, items, cfr.NewClient())
+		output, err = report.Markdown(items)
 	case "csv":
 		output, err = report.CSV(items)
 	default:

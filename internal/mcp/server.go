@@ -210,7 +210,7 @@ func (s *Server) generateReport(ctx context.Context, _ *sdk.CallToolRequest, in 
 		return errText("Could not parse the infrastructure-as-code: " + err.Error()), nil, nil
 	}
 	items := report.ItemsFrom([]scan.Result{{Findings: findings}})
-	markdown, err := report.Markdown(ctx, items, s.regs)
+	markdown, err := report.Markdown(items)
 	if err != nil {
 		return errText("Could not build the report: " + err.Error()), nil, nil
 	}
