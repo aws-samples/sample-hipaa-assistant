@@ -146,6 +146,31 @@ func TestReviewCodeCleanReportsNoIssues(t *testing.T) {
 	}
 }
 
+func TestReviewArchitectureIsGroundedAndCited(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_architecture","arguments":{"components":["Amazon S3 (patient records)","public Application Load Balancer","Amazon RDS"]}}}`)
+	text := toolText(t, raw)
+	for _, want := range []string{
+		disclaimer,
+		"[164.312(a)(2)(iv)]", // data stores -> encryption at rest
+		"Amazon S3",           // anchored to the component
+		"[164.312(b)]",        // audit reminder (no logging component listed)
+		"Verbatim regulation text:",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("review_architecture output missing %q\n---\n%s", want, text)
+		}
+	}
+}
+
+func TestReviewArchitectureNeedsComponents(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_architecture","arguments":{"components":[]}}}`)
+	if !decodeTool(t, raw).Result.IsError {
+		t.Error("expected isError=true when no components are provided")
+	}
+}
+
 func TestInitializeEchoesProtocolAndServerInfo(t *testing.T) {
 	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)

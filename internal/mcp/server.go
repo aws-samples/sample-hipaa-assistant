@@ -13,6 +13,7 @@ import (
 	"io"
 	"strings"
 
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/arch"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/code"
@@ -152,6 +153,21 @@ func toolDefinitions() []map[string]any {
 			"description": "Review application source code for potential HIPAA Security Rule issues (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs). Advisory and cited; apply judgment about whether the code actually handles ePHI. Not a guarantee of compliance.",
 			"inputSchema": schema("content", stringArg("The source code to review.")),
 		},
+		{
+			"name":        "review_architecture",
+			"description": "Given the AWS components you identified in an architecture diagram, return the applicable HIPAA Security Rule controls and what to verify, cited to the verbatim regulation. The assistant should extract the components from the image first. A diagram shows topology, not configuration, so this is advisory: it says what to confirm, never that the architecture is compliant.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"components": map[string]any{
+						"type":        "array",
+						"items":       map[string]any{"type": "string"},
+						"description": "The AWS components and data flows identified in the diagram, e.g. [\"Amazon S3 (patient records)\", \"public Application Load Balancer\", \"Amazon RDS\", \"CloudWatch Logs\"].",
+					},
+				},
+				"required": []string{"components"},
+			},
+		},
 	}
 }
 
@@ -159,9 +175,10 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 	var call struct {
 		Name      string `json:"name"`
 		Arguments struct {
-			Query   string `json:"query"`
-			Section string `json:"section"`
-			Content string `json:"content"`
+			Query      string   `json:"query"`
+			Section    string   `json:"section"`
+			Content    string   `json:"content"`
+			Components []string `json:"components"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(params, &call); err != nil {
@@ -176,6 +193,8 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 		return s.scanIaC(ctx, call.Arguments.Content), nil
 	case "review_code":
 		return s.reviewCode(ctx, call.Arguments.Content), nil
+	case "review_architecture":
+		return s.reviewArchitecture(ctx, call.Arguments.Components), nil
 	default:
 		return nil, &rpcError{Code: errMethodNotFound, Message: "unknown tool: " + call.Name}
 	}
@@ -302,6 +321,43 @@ func (s *Server) reviewCode(ctx context.Context, content string) map[string]any 
 				seenSection[control.Section] = true
 				sectionsInOrder = append(sectionsInOrder, control.Section)
 			}
+		}
+	}
+
+	b.WriteString("\nVerbatim regulation text:\n")
+	for _, section := range sectionsInOrder {
+		sec, err := s.regulations.Section(ctx, section)
+		if err != nil {
+			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)
+			continue
+		}
+		b.WriteString("\n" + formatSection(sec))
+	}
+	return textResult(b.String())
+}
+
+func (s *Server) reviewArchitecture(ctx context.Context, components []string) map[string]any {
+	if len(components) == 0 {
+		return errorResult("Provide the components identified in the architecture, for example " +
+			"[\"Amazon S3 (patient records)\", \"public Application Load Balancer\", \"Amazon RDS\"].")
+	}
+	notes := arch.Review(components)
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\nHIPAA Security Rule controls that apply to this architecture (advisory; confirm in your environment):\n", disclaimer)
+	var sectionsInOrder []string
+	seenSection := map[string]bool{}
+	for _, n := range notes {
+		fmt.Fprintf(&b, "\n[%s] %s", n.Citation, n.Reason)
+		if control, ok := catalog.ByCitation(n.Citation); ok {
+			fmt.Fprintf(&b, "\n  Control: %s (%s)\n  Sources: %s\n",
+				control.Label, control.Designation, formatSources(control.Sources))
+			if !seenSection[control.Section] {
+				seenSection[control.Section] = true
+				sectionsInOrder = append(sectionsInOrder, control.Section)
+			}
+		} else {
+			b.WriteString("\n")
 		}
 	}
 
