@@ -2,8 +2,8 @@
 
 CFR-grounded HIPAA Security Rule guidance for healthcare and life-sciences startups on AWS. Every answer is
 tied to verbatim Code of Federal Regulations text from the [eCFR API](https://www.ecfr.gov/developers), with
-the citation, published version date, and a source URL you can verify. It runs in the AI assistant you
-already use and ships no model, so it costs almost nothing to operate.
+the citation, published version date, and a source URL you can verify. It runs in your AI assistant — Kiro,
+Amazon Q, or another MCP client — and ships no model, so it costs almost nothing to operate.
 
 > [!IMPORTANT]
 > This tool provides **cited guidance, not legal advice, and does not guarantee HIPAA compliance.** It never
@@ -15,8 +15,8 @@ already use and ships no model, so it costs almost nothing to operate.
 ## Prerequisites
 
 - [Go](https://go.dev/dl/) 1.26+ to build from source (or download a prebuilt release binary).
-- An MCP-capable assistant (Kiro, Amazon Q, Claude, Cline) for the conversational tools. The `scan` and
-  `report` commands run standalone, no assistant required.
+- An MCP-capable assistant — Kiro, Amazon Q, or another MCP client — for the conversational tools. The
+  `scan` and `report` commands run standalone, no assistant required.
 - Outbound access to `www.ecfr.gov` on first fetch (then cached). No AWS account or credentials are needed.
 
 ## Quick start
@@ -53,8 +53,8 @@ template.yaml [164.312(b)] (template)
 
 ## Use it in your assistant (MCP)
 
-Point any MCP-capable assistant (Kiro, Amazon Q, Claude, Cline) at the built binary. Use its **absolute
-path** and reload the assistant after editing the config.
+Point an MCP-capable assistant — Kiro, Amazon Q, or another MCP client — at the built binary. Use its
+**absolute path** and reload the assistant after editing the config.
 
 ```json
 {
