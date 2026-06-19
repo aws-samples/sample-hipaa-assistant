@@ -171,6 +171,30 @@ func TestReviewArchitectureNeedsComponents(t *testing.T) {
 	}
 }
 
+func TestReviewPostureScansLiveResources(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_posture","arguments":{"resources":[{"type":"AWS::RDS::DBInstance","name":"prod-db","properties":{"StorageEncrypted":false}}]}}}`)
+	text := toolText(t, raw)
+	for _, want := range []string{
+		disclaimer,
+		"[164.312(a)(2)(iv)] prod-db",
+		"[164.312(b)] (template)",
+		"Verbatim regulation text:",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("review_posture output missing %q\n---\n%s", want, text)
+		}
+	}
+}
+
+func TestReviewPostureNeedsResources(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_posture","arguments":{"resources":[]}}}`)
+	if !decodeTool(t, raw).Result.IsError {
+		t.Error("expected isError=true when no resources are provided")
+	}
+}
+
 func TestInitializeEchoesProtocolAndServerInfo(t *testing.T) {
 	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)

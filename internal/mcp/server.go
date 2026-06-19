@@ -66,6 +66,14 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
+// liveResource is a deployed resource the assistant gathered read-only (for
+// example via the AWS MCP Server) and normalized to CloudFormation-style shape.
+type liveResource struct {
+	Type       string         `json:"type"`
+	Name       string         `json:"name"`
+	Properties map[string]any `json:"properties"`
+}
+
 // Serve reads newline-delimited JSON-RPC messages until the input closes.
 // Notifications (requests without an id) produce no response.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
@@ -174,6 +182,29 @@ func toolDefinitions() []map[string]any {
 			"description": "Generate a self-grounding HIPAA Security Rule guidance report (Markdown) from CloudFormation or Terraform: findings, remediation, and the verbatim CFR inline, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-agent report --format html|csv'.",
 			"inputSchema": schema("content", stringArg("The infrastructure-as-code to report on (CloudFormation JSON/YAML or Terraform HCL).")),
 		},
+		{
+			"name":        "review_posture",
+			"description": "Review the live posture of already-deployed AWS resources against the HIPAA Security Rule. Gather the resources READ-ONLY first (for example via the AWS MCP Server: ListBuckets/GetBucketEncryption, DescribeDBInstances, DescribeVolumes, DescribeSecurityGroups) and pass each as {type, name, properties} using CloudFormation-style types (AWS::S3::Bucket, AWS::RDS::DBInstance, AWS::EC2::Volume, AWS::EC2::SecurityGroup, AWS::CloudTrail::Trail) and property names (BucketEncryption, StorageEncrypted, Encrypted, PubliclyAccessible, SecurityGroupIngress). Returns advisory, cited findings with remediation and verbatim CFR. Not a guarantee of compliance.",
+			"inputSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"resources": map[string]any{
+						"type":        "array",
+						"description": "Deployed resources normalized to CloudFormation-style {type, name, properties}.",
+						"items": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"type":       map[string]any{"type": "string"},
+								"name":       map[string]any{"type": "string"},
+								"properties": map[string]any{"type": "object"},
+							},
+							"required": []string{"type"},
+						},
+					},
+				},
+				"required": []string{"resources"},
+			},
+		},
 	}
 }
 
@@ -181,10 +212,11 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 	var call struct {
 		Name      string `json:"name"`
 		Arguments struct {
-			Query      string   `json:"query"`
-			Section    string   `json:"section"`
-			Content    string   `json:"content"`
-			Components []string `json:"components"`
+			Query      string         `json:"query"`
+			Section    string         `json:"section"`
+			Content    string         `json:"content"`
+			Components []string       `json:"components"`
+			Resources  []liveResource `json:"resources"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(params, &call); err != nil {
@@ -203,6 +235,8 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 		return s.reviewArchitecture(ctx, call.Arguments.Components), nil
 	case "generate_report":
 		return s.generateReport(ctx, call.Arguments.Content), nil
+	case "review_posture":
+		return s.reviewPosture(ctx, call.Arguments.Resources), nil
 	default:
 		return nil, &rpcError{Code: errMethodNotFound, Message: "unknown tool: " + call.Name}
 	}
@@ -267,11 +301,16 @@ func (s *Server) scanIaC(ctx context.Context, content string) map[string]any {
 	if err != nil {
 		return errorResult("Could not parse the infrastructure-as-code (CloudFormation JSON/YAML or Terraform): " + err.Error())
 	}
-	if len(findings) == 0 {
-		return textResult(disclaimer + "\n\nNo potential HIPAA Security Rule issues found in the provided " +
-			"CloudFormation. This is not a guarantee of compliance.")
-	}
+	return s.findingsResult(ctx, findings,
+		"No potential HIPAA Security Rule issues found in the provided CloudFormation. This is not a guarantee of compliance.")
+}
 
+// findingsResult formats IaC findings into a cited tool result: each finding
+// with its control mapping, then the verbatim CFR for the cited sections.
+func (s *Server) findingsResult(ctx context.Context, findings []iac.Finding, emptyMessage string) map[string]any {
+	if len(findings) == 0 {
+		return textResult(disclaimer + "\n\n" + emptyMessage)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n%d potential HIPAA Security Rule issue(s):\n", disclaimer, len(findings))
 	var sectionsInOrder []string
@@ -292,7 +331,6 @@ func (s *Server) scanIaC(ctx context.Context, content string) map[string]any {
 			}
 		}
 	}
-
 	b.WriteString("\nVerbatim regulation text:\n")
 	for _, section := range sectionsInOrder {
 		sec, err := s.regulations.Section(ctx, section)
@@ -379,6 +417,20 @@ func (s *Server) reviewArchitecture(ctx context.Context, components []string) ma
 		b.WriteString("\n" + formatSection(sec))
 	}
 	return textResult(b.String())
+}
+
+func (s *Server) reviewPosture(ctx context.Context, resources []liveResource) map[string]any {
+	if len(resources) == 0 {
+		return errorResult("Provide the deployed resources to review, each as {type, name, properties}. " +
+			"Gather them read-only first (for example via the AWS MCP Server).")
+	}
+	normalized := make([]iac.Resource, 0, len(resources))
+	for _, r := range resources {
+		normalized = append(normalized, iac.Resource{Name: r.Name, Type: r.Type, Properties: r.Properties})
+	}
+	findings := iac.ScanCloudFormation(normalized)
+	return s.findingsResult(ctx, findings,
+		"No potential HIPAA Security Rule issues found in the provided resources. This is not a guarantee of compliance.")
 }
 
 func (s *Server) generateReport(ctx context.Context, content string) map[string]any {
