@@ -120,6 +120,32 @@ func jsonString(s string) string {
 	return string(b)
 }
 
+func TestReviewCodeIsGroundedAndCited(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{"content":"resp = requests.get(url, verify=False)"}}}`)
+	text := toolText(t, raw)
+	for _, want := range []string{
+		disclaimer,
+		"[164.312(e)(1)] line 1",
+		"verify=False", // matched evidence
+		"Remediation:",
+		"Control:",
+		"Verbatim regulation text:",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("review_code output missing %q\n---\n%s", want, text)
+		}
+	}
+}
+
+func TestReviewCodeCleanReportsNoIssues(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{"content":"func add(a, b int) int { return a + b }"}}}`)
+	if !strings.Contains(toolText(t, raw), "No potential HIPAA-relevant issues") {
+		t.Error("expected a clean no-issues message")
+	}
+}
+
 func TestInitializeEchoesProtocolAndServerInfo(t *testing.T) {
 	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)

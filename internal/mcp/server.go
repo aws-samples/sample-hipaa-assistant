@@ -15,6 +15,7 @@ import (
 
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/code"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/iac"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/retrieval"
 )
@@ -146,6 +147,11 @@ func toolDefinitions() []map[string]any {
 			"description": "Scan CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Returns advisory, cited findings with concrete remediation and the verbatim regulation text. Not a guarantee of compliance.",
 			"inputSchema": schema("content", stringArg("The infrastructure-as-code document to scan (CloudFormation JSON/YAML or Terraform HCL).")),
 		},
+		{
+			"name":        "review_code",
+			"description": "Review application source code for potential HIPAA Security Rule issues (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs). Advisory and cited; apply judgment about whether the code actually handles ePHI. Not a guarantee of compliance.",
+			"inputSchema": schema("content", stringArg("The source code to review.")),
+		},
 	}
 }
 
@@ -168,6 +174,8 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 		return s.getRegulation(ctx, call.Arguments.Section), nil
 	case "scan_iac":
 		return s.scanIaC(ctx, call.Arguments.Content), nil
+	case "review_code":
+		return s.reviewCode(ctx, call.Arguments.Content), nil
 	default:
 		return nil, &rpcError{Code: errMethodNotFound, Message: "unknown tool: " + call.Name}
 	}
@@ -251,6 +259,45 @@ func (s *Server) scanIaC(ctx context.Context, content string) map[string]any {
 			fmt.Fprintf(&b, "  Control: %s (%s)\n  AWS: %s\n  Sources: %s\n",
 				control.Label, control.Designation, strings.Join(control.AWSServices, ", "),
 				formatSources(control.Sources))
+			if !seenSection[control.Section] {
+				seenSection[control.Section] = true
+				sectionsInOrder = append(sectionsInOrder, control.Section)
+			}
+		}
+	}
+
+	b.WriteString("\nVerbatim regulation text:\n")
+	for _, section := range sectionsInOrder {
+		sec, err := s.regulations.Section(ctx, section)
+		if err != nil {
+			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)
+			continue
+		}
+		b.WriteString("\n" + formatSection(sec))
+	}
+	return textResult(b.String())
+}
+
+func (s *Server) reviewCode(ctx context.Context, content string) map[string]any {
+	if strings.TrimSpace(content) == "" {
+		return errorResult("Provide source code to review.")
+	}
+	findings := code.Review([]byte(content))
+	if len(findings) == 0 {
+		return textResult(disclaimer + "\n\nNo potential HIPAA-relevant issues found in the provided code. " +
+			"This is advisory; confirm whether any code path handles ePHI.")
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\n%d potential HIPAA-relevant issue(s) in the code:\n", disclaimer, len(findings))
+	var sectionsInOrder []string
+	seenSection := map[string]bool{}
+	for _, f := range findings {
+		fmt.Fprintf(&b, "\n[%s] line %d: %s\n  Issue: %s\n  Remediation: %s\n",
+			f.Citation, f.Line, f.Snippet, f.Issue, f.Remediation)
+		if control, ok := catalog.ByCitation(f.Citation); ok {
+			fmt.Fprintf(&b, "  Control: %s (%s)\n  Sources: %s\n",
+				control.Label, control.Designation, formatSources(control.Sources))
 			if !seenSection[control.Section] {
 				seenSection[control.Section] = true
 				sectionsInOrder = append(sectionsInOrder, control.Section)
