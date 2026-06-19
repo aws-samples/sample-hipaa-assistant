@@ -59,6 +59,16 @@ func Controls() []Control {
 	return technicalSafeguards
 }
 
+// ByCitation returns the control with the given citation (e.g. "164.312(b)").
+func ByCitation(citation string) (Control, bool) {
+	for _, c := range technicalSafeguards {
+		if c.Citation == citation {
+			return c, true
+		}
+	}
+	return Control{}, false
+}
+
 var technicalSafeguards = []Control{
 	{
 		Citation:    "164.312(a)(1)",

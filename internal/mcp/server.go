@@ -15,6 +15,7 @@ import (
 
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/iac"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/retrieval"
 )
 
@@ -140,6 +141,11 @@ func toolDefinitions() []map[string]any {
 			"description": "Get the verbatim text of a HIPAA CFR section with its citation, published version date, and source URL.",
 			"inputSchema": schema("section", stringArg("CFR section number, e.g. '164.312'.")),
 		},
+		{
+			"name":        "scan_iac",
+			"description": "Scan CloudFormation (JSON) infrastructure-as-code for potential HIPAA Security Rule gaps. Returns advisory, cited findings with concrete remediation and the verbatim regulation text. Not a guarantee of compliance.",
+			"inputSchema": schema("content", stringArg("The infrastructure-as-code document to scan (currently CloudFormation in JSON).")),
+		},
 	}
 }
 
@@ -149,6 +155,7 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 		Arguments struct {
 			Query   string `json:"query"`
 			Section string `json:"section"`
+			Content string `json:"content"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(params, &call); err != nil {
@@ -159,6 +166,8 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 		return s.findControls(ctx, call.Arguments.Query), nil
 	case "get_regulation":
 		return s.getRegulation(ctx, call.Arguments.Section), nil
+	case "scan_iac":
+		return s.scanIaC(ctx, call.Arguments.Content), nil
 	default:
 		return nil, &rpcError{Code: errMethodNotFound, Message: "unknown tool: " + call.Name}
 	}
@@ -205,6 +214,54 @@ func (s *Server) findControls(ctx context.Context, query string) map[string]any 
 
 	b.WriteString("\nVerbatim regulation text:\n")
 	for section := range sections {
+		sec, err := s.regulations.Section(ctx, section)
+		if err != nil {
+			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)
+			continue
+		}
+		b.WriteString("\n" + formatSection(sec))
+	}
+	return textResult(b.String())
+}
+
+func (s *Server) scanIaC(ctx context.Context, content string) map[string]any {
+	if strings.TrimSpace(content) == "" {
+		return errorResult("Provide infrastructure-as-code (CloudFormation JSON) to scan.")
+	}
+	resources, err := iac.ParseCloudFormationJSON([]byte(content))
+	if err != nil {
+		return errorResult("Could not parse as CloudFormation JSON: " + err.Error() +
+			" (Terraform and CloudFormation YAML support is coming.)")
+	}
+	findings := iac.Scan(resources)
+	if len(findings) == 0 {
+		return textResult(disclaimer + "\n\nNo potential HIPAA Security Rule gaps found in the provided " +
+			"CloudFormation. This is not a guarantee of compliance.")
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\n%d potential HIPAA Security Rule gap(s):\n", disclaimer, len(findings))
+	var sectionsInOrder []string
+	seenSection := map[string]bool{}
+	for _, f := range findings {
+		fmt.Fprintf(&b, "\n[%s] %s", f.Citation, f.Resource)
+		if f.Type != "" {
+			fmt.Fprintf(&b, " (%s)", f.Type)
+		}
+		fmt.Fprintf(&b, "\n  Issue: %s\n  Remediation: %s\n", f.Issue, f.Remediation)
+		if control, ok := catalog.ByCitation(f.Citation); ok {
+			fmt.Fprintf(&b, "  Control: %s (%s)\n  AWS: %s\n  Sources: %s\n",
+				control.Label, control.Designation, strings.Join(control.AWSServices, ", "),
+				formatSources(control.Sources))
+			if !seenSection[control.Section] {
+				seenSection[control.Section] = true
+				sectionsInOrder = append(sectionsInOrder, control.Section)
+			}
+		}
+	}
+
+	b.WriteString("\nVerbatim regulation text:\n")
+	for _, section := range sectionsInOrder {
 		sec, err := s.regulations.Section(ctx, section)
 		if err != nil {
 			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)

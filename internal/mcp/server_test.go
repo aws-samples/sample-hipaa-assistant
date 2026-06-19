@@ -76,6 +76,50 @@ func toolText(t *testing.T, raw []byte) string {
 	return resp.Result.Content[0].Text
 }
 
+func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
+	template := `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{}}}}`
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scan_iac","arguments":{"content":`+jsonString(template)+`}}}`)
+	text := toolText(t, raw)
+	for _, want := range []string{
+		disclaimer,
+		"[164.312(a)(2)(iv)] Data", // unencrypted S3 bucket
+		"[164.312(b)] (template)",  // no CloudTrail
+		"Remediation:",
+		"Control:",
+		"Verbatim regulation text:",
+		"§ 164.312 Technical safeguards.", // grounding pulled inline
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("scan_iac output missing %q\n---\n%s", want, text)
+		}
+	}
+}
+
+func TestScanIaCCleanTemplateReportsNoGaps(t *testing.T) {
+	template := `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{}}}}`
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scan_iac","arguments":{"content":`+jsonString(template)+`}}}`)
+	if !strings.Contains(toolText(t, raw), "No potential") {
+		t.Error("expected a clean template to report no gaps")
+	}
+}
+
+func TestScanIaCBadInputIsError(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"scan_iac","arguments":{"content":"not json"}}}`)
+	if !decodeTool(t, raw).Result.IsError {
+		t.Error("expected isError=true for unparseable input")
+	}
+}
+
+// jsonString safely encodes a string as a JSON string literal for embedding in
+// a request payload.
+func jsonString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 func TestInitializeEchoesProtocolAndServerInfo(t *testing.T) {
 	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
 		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`)
