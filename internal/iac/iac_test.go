@@ -27,7 +27,72 @@ func scanCFN(t *testing.T, template string) []Finding {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	return Scan(resources)
+	return ScanCloudFormation(resources)
+}
+
+const terraformWithGaps = `
+resource "aws_db_instance" "db" {
+  storage_encrypted   = false
+  publicly_accessible = true
+}
+resource "aws_security_group" "open" {
+  ingress {
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+`
+
+func TestScanTerraformFlagsGaps(t *testing.T) {
+	resources, err := ParseTerraform([]byte(terraformWithGaps))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := citationsByResource(ScanTerraform(resources))
+	if !contains(got["db"], "164.312(a)(2)(iv)") || !contains(got["db"], "164.312(e)(1)") {
+		t.Errorf("db: expected encryption and transmission findings, got %v", got["db"])
+	}
+	if !contains(got["open"], "164.312(e)(1)") {
+		t.Errorf("open: expected open-ingress finding, got %v", got["open"])
+	}
+	if !contains(got["(template)"], "164.312(b)") {
+		t.Errorf("(template): expected audit-control finding, got %v", got["(template)"])
+	}
+}
+
+func TestScanTerraformCleanHasNoFindings(t *testing.T) {
+	clean := `
+resource "aws_db_instance" "db" {
+  storage_encrypted   = true
+  publicly_accessible = false
+}
+resource "aws_cloudtrail" "trail" {
+  name = "main"
+}
+`
+	resources, err := ParseTerraform([]byte(clean))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if findings := ScanTerraform(resources); len(findings) != 0 {
+		t.Errorf("expected no findings for clean Terraform, got %v", findings)
+	}
+}
+
+func TestScanIaCDetectsDialect(t *testing.T) {
+	tf, err := ScanIaC([]byte(terraformWithGaps))
+	if err != nil {
+		t.Fatalf("terraform: %v", err)
+	}
+	if len(tf) == 0 || tf[0].Type != "aws_db_instance" {
+		t.Errorf("expected Terraform findings first, got %v", tf)
+	}
+	cfn, err := ScanIaC([]byte(templateWithGaps))
+	if err != nil {
+		t.Fatalf("cloudformation: %v", err)
+	}
+	if len(cfn) == 0 {
+		t.Error("expected CloudFormation findings")
+	}
 }
 
 func citationsByResource(findings []Finding) map[string][]string {

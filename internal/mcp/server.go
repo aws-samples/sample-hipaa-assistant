@@ -143,8 +143,8 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "scan_iac",
-			"description": "Scan CloudFormation (JSON or YAML) infrastructure-as-code for potential HIPAA Security Rule gaps. Returns advisory, cited findings with concrete remediation and the verbatim regulation text. Not a guarantee of compliance.",
-			"inputSchema": schema("content", stringArg("The infrastructure-as-code document to scan (CloudFormation in JSON or YAML).")),
+			"description": "Scan CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Returns advisory, cited findings with concrete remediation and the verbatim regulation text. Not a guarantee of compliance.",
+			"inputSchema": schema("content", stringArg("The infrastructure-as-code document to scan (CloudFormation JSON/YAML or Terraform HCL).")),
 		},
 	}
 }
@@ -228,12 +228,10 @@ func (s *Server) scanIaC(ctx context.Context, content string) map[string]any {
 	if strings.TrimSpace(content) == "" {
 		return errorResult("Provide infrastructure-as-code (CloudFormation JSON) to scan.")
 	}
-	resources, err := iac.ParseCloudFormation([]byte(content))
+	findings, err := iac.ScanIaC([]byte(content))
 	if err != nil {
-		return errorResult("Could not parse as CloudFormation (JSON or YAML): " + err.Error() +
-			" (Terraform support is coming.)")
+		return errorResult("Could not parse the infrastructure-as-code (CloudFormation JSON/YAML or Terraform): " + err.Error())
 	}
-	findings := iac.Scan(resources)
 	if len(findings) == 0 {
 		return textResult(disclaimer + "\n\nNo potential HIPAA Security Rule gaps found in the provided " +
 			"CloudFormation. This is not a guarantee of compliance.")

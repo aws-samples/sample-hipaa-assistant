@@ -22,7 +22,7 @@ const usage = `hipaa-agent - CFR-grounded HIPAA Security Rule guidance
 
 Usage:
   hipaa-agent mcp                Run the MCP server over stdio (Kiro, Amazon Q, Claude, Cline)
-  hipaa-agent scan <file>        Scan a CloudFormation (JSON or YAML) template for potential HIPAA gaps
+  hipaa-agent scan <file>        Scan a CloudFormation (JSON/YAML) or Terraform file for potential HIPAA gaps
 
 Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
@@ -54,18 +54,18 @@ func main() {
 	}
 }
 
-// scan reads a CloudFormation JSON template and prints advisory, cited findings.
-// Findings are advisory, so a clean exit (0) is returned regardless.
+// scan reads an IaC file (CloudFormation JSON/YAML or Terraform) and prints
+// advisory, cited findings. Findings are advisory, so a clean exit (0) is
+// returned regardless.
 func scan(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	resources, err := iac.ParseCloudFormation(data)
+	findings, err := iac.ScanIaC(data)
 	if err != nil {
 		return err
 	}
-	findings := iac.Scan(resources)
 	fmt.Println(disclaimer)
 	if len(findings) == 0 {
 		fmt.Println("\nNo potential HIPAA Security Rule gaps found. This is not a guarantee of compliance.")
