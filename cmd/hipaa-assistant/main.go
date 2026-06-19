@@ -62,7 +62,7 @@ func buildVersion() string {
 const usage = `hipaa-assistant - CFR-grounded HIPAA Security Rule guidance
 
 Usage:
-  hipaa-assistant mcp                Run the MCP server over stdio for Kiro, Amazon Q, or another MCP client
+  hipaa-assistant mcp                Run the MCP server over stdio for Kiro or another MCP client such as Claude
   hipaa-assistant scan [--fail-on-findings] <file|dir>...   Scan CloudFormation/Terraform for potential HIPAA issues
   hipaa-assistant report [--format html|md|csv] [--out f] <file|dir>...   Generate a compliance report
   hipaa-assistant version            Print the version

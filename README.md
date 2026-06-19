@@ -3,7 +3,7 @@
 CFR-grounded HIPAA Security Rule guidance for healthcare and life-sciences startups on AWS. Every answer is
 tied to verbatim Code of Federal Regulations text from the [eCFR API](https://www.ecfr.gov/developers), with
 the citation, published version date, and a source URL you can verify. It runs in your AI assistant — Kiro,
-Amazon Q, or another MCP client — and ships no model, so it costs almost nothing to operate.
+or another MCP client such as Claude — and ships no model, so it costs almost nothing to operate.
 
 It is an assistant for your HIPAA compliance journey — use it to learn your posture and shift checks left,
 and pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
@@ -19,7 +19,7 @@ and AWS Security Hub for continuous, live coverage of deployed resources.
 ## Prerequisites
 
 - [Go](https://go.dev/dl/) 1.26+ to build from source (or download a prebuilt release binary).
-- An MCP-capable assistant — Kiro, Amazon Q, or another MCP client — for the conversational tools. The
+- An MCP-capable assistant — Kiro, or another MCP client such as Claude — for the conversational tools. The
   `scan` and `report` commands run standalone, no assistant required.
 - Outbound access to `www.ecfr.gov` on first fetch (then cached). No AWS account or credentials are needed.
 
@@ -36,7 +36,9 @@ go build -o hipaa-assistant ./cmd/hipaa-assistant
 ```
 
 `scan` runs fully offline and needs no AWS credentials. (Verbatim CFR text is fetched from `www.ecfr.gov`
-only for reports and the assistant tools, then cached.)
+only for reports and the assistant tools, then cached.) Point it at a file or a directory; it reads `.tf`,
+`.json`, `.yaml`, and `.yml` files (recursively for a directory) and ignores everything else, so you can aim
+it at a whole repo. A repo with no infrastructure-as-code simply reports no findings.
 
 ```text
 $ hipaa-assistant scan template.yaml
@@ -57,8 +59,8 @@ template.yaml [164.312(b)] (template)
 
 ## Use it in your assistant (MCP)
 
-Point an MCP-capable assistant — Kiro, Amazon Q, or another MCP client — at the built binary. Use its
-**absolute path** and reload the assistant after editing the config.
+Point an MCP-capable assistant — Kiro, or another MCP client such as Claude — at the built binary, using its
+**absolute path**, then reload the client after editing the config.
 
 ```json
 {
@@ -68,12 +70,19 @@ Point an MCP-capable assistant — Kiro, Amazon Q, or another MCP client — at 
 }
 ```
 
+Where this `mcpServers` block goes (it is the same for each):
+
+- **Kiro** — `.kiro/settings/mcp.json` in your workspace, or `~/.kiro/settings/mcp.json` for all workspaces.
+- **Claude Desktop** — `claude_desktop_config.json` (Settings → Developer → Edit Config).
+- **Claude Code** — `.mcp.json` in your project, or run `claude mcp add hipaa-assistant /path/to/hipaa-assistant mcp`.
+
 `command` must be a local executable (the assistant runs it over stdio), not a URL. Either build it as
 above, or `go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest` and point
 `command` at the installed binary (e.g. `$(go env GOPATH)/bin/hipaa-assistant`).
 
-Then ask in plain language, for example *"What does HIPAA require for encrypting patient data at rest on
-AWS?"* Every answer carries the citation, version date, and source URL.
+Then ask in plain language — for example *"What does HIPAA require for encrypting patient data at rest on
+AWS?"*, *"Scan this CloudFormation for HIPAA gaps: …"*, or *"What should I check in this client code before
+it handles patient data?"* Every answer carries the citation, version date, and source URL.
 
 | Tool | What it does |
 |---|---|
