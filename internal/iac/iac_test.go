@@ -1,0 +1,101 @@
+package iac
+
+import (
+	"reflect"
+	"testing"
+)
+
+const templateWithGaps = `{
+  "Resources": {
+    "RawData":  {"Type": "AWS::S3::Bucket", "Properties": {}},
+    "Db":       {"Type": "AWS::RDS::DBInstance", "Properties": {"StorageEncrypted": false, "PubliclyAccessible": true}},
+    "OpenSg":   {"Type": "AWS::EC2::SecurityGroup", "Properties": {"SecurityGroupIngress": [{"CidrIp": "0.0.0.0/0"}]}}
+  }
+}`
+
+const cleanTemplate = `{
+  "Resources": {
+    "RawData": {"Type": "AWS::S3::Bucket", "Properties": {"BucketEncryption": {"ServerSideEncryptionConfiguration": [{}]}}},
+    "Db":      {"Type": "AWS::RDS::DBInstance", "Properties": {"StorageEncrypted": true, "PubliclyAccessible": false}},
+    "Trail":   {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+
+func scanCFN(t *testing.T, template string) []Finding {
+	t.Helper()
+	resources, err := ParseCloudFormationJSON([]byte(template))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	return Scan(resources)
+}
+
+func citationsByResource(findings []Finding) map[string][]string {
+	byResource := map[string][]string{}
+	for _, f := range findings {
+		byResource[f.Resource] = append(byResource[f.Resource], f.Citation)
+	}
+	return byResource
+}
+
+func contains(values []string, want string) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestScanFlagsGapsWithCorrectCitations(t *testing.T) {
+	got := citationsByResource(scanCFN(t, templateWithGaps))
+	expect := map[string]string{
+		"RawData":    "164.312(a)(2)(iv)", // unencrypted S3
+		"OpenSg":     "164.312(e)(1)",     // open ingress
+		"(template)": "164.312(b)",        // no CloudTrail
+	}
+	for resource, citation := range expect {
+		if !contains(got[resource], citation) {
+			t.Errorf("%s: expected finding %s, got %v", resource, citation, got[resource])
+		}
+	}
+	// The RDS instance is both unencrypted and public: two distinct controls.
+	if !contains(got["Db"], "164.312(a)(2)(iv)") || !contains(got["Db"], "164.312(e)(1)") {
+		t.Errorf("Db: expected both encryption and transmission findings, got %v", got["Db"])
+	}
+}
+
+func TestCleanTemplateProducesNoFindings(t *testing.T) {
+	if findings := scanCFN(t, cleanTemplate); len(findings) != 0 {
+		t.Errorf("expected no findings for a clean template, got %v", findings)
+	}
+}
+
+func TestScanIsDeterministic(t *testing.T) {
+	first := scanCFN(t, templateWithGaps)
+	second := scanCFN(t, templateWithGaps)
+	if !reflect.DeepEqual(first, second) {
+		t.Errorf("scan output is not deterministic:\n%v\n%v", first, second)
+	}
+}
+
+func TestParseCloudFormationJSONError(t *testing.T) {
+	if _, err := ParseCloudFormationJSON([]byte("{not json")); err == nil {
+		t.Error("expected error for malformed template")
+	}
+}
+
+func TestIsTrue(t *testing.T) {
+	cases := []struct {
+		in   any
+		want bool
+	}{
+		{true, true}, {"true", true}, {"TRUE", true},
+		{false, false}, {"false", false}, {nil, false}, {"yes", false}, {1, false},
+	}
+	for _, c := range cases {
+		if got := isTrue(c.in); got != c.want {
+			t.Errorf("isTrue(%v) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}
