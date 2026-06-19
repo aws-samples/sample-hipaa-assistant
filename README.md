@@ -80,7 +80,7 @@ AWS?"* Every answer carries the citation, version date, and source URL.
 | `find_controls` | Find the Security Rule controls relevant to a question or AWS topic. |
 | `get_regulation` | Return verbatim CFR text with citation, version date, and source URL. |
 | `scan_iac` | Scan CloudFormation (JSON/YAML) or Terraform for potential issues. |
-| `review_code` | Flag high-signal HIPAA-relevant patterns in application source. |
+| `review_code` | Return the cited HIPAA concerns to check when reviewing application code; the assistant does the analysis. |
 | `review_architecture` | Map diagram components to the controls that apply and what to verify. |
 | `review_posture` | Review already-deployed resources, gathered read-only — no credentials handled. |
 | `generate_report` | Produce a self-grounding report for a compliance officer. |

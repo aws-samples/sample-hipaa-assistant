@@ -10,6 +10,10 @@ which are the things a new version delivers.
 ## [Unreleased]
 
 ### Changed
+- `review_code` is now assistant-driven and tool-grounded, matching `review_architecture`: the tool returns
+  the cited HIPAA concerns and verbatim CFR to check, and the AI assistant performs the code analysis
+  (judging whether a path handles ePHI) rather than the tool pattern-matching. This removes the last regex
+  in the codebase; regex is no longer used anywhere.
 - Refined CFR mappings for precision: network reachability/exposure (publicly accessible RDS, open
   `0.0.0.0/0` security groups, SageMaker internet/VPC access) now maps to **Access control,
   §164.312(a)(1)** (was Transmission security), and in-transit encryption (OpenSearch node-to-node) maps to

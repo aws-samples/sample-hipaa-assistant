@@ -123,15 +123,16 @@ func jsonString(s string) string {
 
 func TestReviewCodeIsGroundedAndCited(t *testing.T) {
 	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{"content":"resp = requests.get(url, verify=False)"}}}`)
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{}}}`)
 	text := toolText(t, raw)
 	for _, want := range []string{
 		disclaimer,
-		"[164.312(e)(1)] line 1",
-		"verify=False", // matched evidence
-		"Remediation:",
+		"[164.312(e)(1)]",     // encryption-in-transit concern
+		"[164.312(a)(2)(iv)]", // weak-cryptography concern
+		"Look for:",
 		"Control:",
 		"Verbatim regulation text:",
+		"§ 164.312 Technical safeguards.", // grounding pulled inline
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("review_code output missing %q\n---\n%s", want, text)
@@ -139,11 +140,14 @@ func TestReviewCodeIsGroundedAndCited(t *testing.T) {
 	}
 }
 
-func TestReviewCodeCleanReportsNoIssues(t *testing.T) {
+// review_code grounds the assistant's analysis; it returns the cited checklist
+// regardless of input (the assistant, not the tool, decides what is a finding).
+func TestReviewCodeReturnsChecklistRegardlessOfInput(t *testing.T) {
 	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{"content":"func add(a, b int) int { return a + b }"}}}`)
-	if !strings.Contains(toolText(t, raw), "No potential HIPAA-relevant issues") {
-		t.Error("expected a clean no-issues message")
+	text := toolText(t, raw)
+	if !strings.Contains(text, "[164.312(a)(1)]") || !strings.Contains(text, "Look for:") {
+		t.Errorf("expected the cited concern checklist regardless of input, got:\n%s", text)
 	}
 }
 
