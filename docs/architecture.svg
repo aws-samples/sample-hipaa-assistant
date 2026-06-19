@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 200" width="920" height="200" role="img" aria-label="HIPAA Assistant data flow: eCFR API to the hipaa-assistant core to the MCP server and CLI to your AI assistant">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 200" width="880" height="200" role="img" aria-label="HIPAA Assistant flow: Kiro (your AI assistant) calls hipaa-assistant, which pulls verbatim CFR from the eCFR API and returns grounded answers">
   <title>HIPAA Assistant architecture</title>
   <style>
     text { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
@@ -7,6 +7,7 @@
     .box { fill: #fff; stroke: #c8d2dc; stroke-width: 1.5; }
     .core { fill: #f5faf6; stroke: #1f7a4d; stroke-width: 1.5; }
     .edge { stroke: #8b97a3; stroke-width: 1.6; fill: none; }
+    .lbl { fill: #7a8794; font-size: 11px; font-style: italic; text-anchor: middle; }
     .title { fill: #1c2733; font-size: 16px; font-weight: 600; }
     .cap { fill: #5b6b7b; font-size: 12px; text-anchor: middle; }
   </style>
@@ -17,28 +18,26 @@
     </marker>
   </defs>
 
-  <rect x="0" y="0" width="920" height="200" fill="#ffffff"/>
-  <text class="title" x="18" y="32">HIPAA Assistant</text>
+  <rect x="0" y="0" width="880" height="200" fill="#ffffff"/>
+  <text class="title" x="20" y="32">HIPAA Assistant</text>
 
-  <rect class="box"  x="18"  y="62" width="195" height="72" rx="8"/>
-  <text class="t" x="115" y="100">eCFR API</text>
-  <text class="s" x="115" y="120">verbatim CFR · live</text>
+  <rect class="box"  x="20"  y="58" width="220" height="74" rx="8"/>
+  <text class="t" x="130" y="93">Kiro</text>
+  <text class="s" x="130" y="113">your AI assistant</text>
 
-  <rect class="core" x="248" y="62" width="195" height="72" rx="8"/>
-  <text class="t" x="345" y="100">hipaa-assistant</text>
-  <text class="s" x="345" y="120">deterministic, cited (Go)</text>
+  <rect class="core" x="330" y="58" width="220" height="74" rx="8"/>
+  <text class="t" x="440" y="93">hipaa-assistant</text>
+  <text class="s" x="440" y="113">MCP server · cited core (Go)</text>
 
-  <rect class="box"  x="478" y="62" width="195" height="72" rx="8"/>
-  <text class="t" x="575" y="100">MCP server · CLI</text>
-  <text class="s" x="575" y="120">stdio · scan · report</text>
+  <rect class="box"  x="640" y="58" width="220" height="74" rx="8"/>
+  <text class="t" x="750" y="93">eCFR API</text>
+  <text class="s" x="750" y="113">verbatim CFR · live</text>
 
-  <rect class="box"  x="708" y="62" width="195" height="72" rx="8"/>
-  <text class="t" x="805" y="100">your AI assistant</text>
-  <text class="s" x="805" y="120">+ CI · report</text>
+  <text class="lbl" x="285" y="86">calls tools</text>
+  <path class="edge" d="M242,95 L326,95" marker-end="url(#arr)"/>
 
-  <path class="edge" d="M213,98 L246,98" marker-end="url(#arr)"/>
-  <path class="edge" d="M443,98 L476,98" marker-end="url(#arr)"/>
-  <path class="edge" d="M673,98 L706,98" marker-end="url(#arr)"/>
+  <text class="lbl" x="595" y="86">pulls CFR</text>
+  <path class="edge" d="M552,95 L636,95" marker-end="url(#arr)"/>
 
-  <text class="cap" x="460" y="172">Your assistant reasons; hipaa-assistant supplies cited, verbatim grounding — it never asserts compliance.</text>
+  <text class="cap" x="440" y="172">You ask Kiro; hipaa-assistant returns grounded, cited answers — it never asserts compliance.</text>
 </svg>
