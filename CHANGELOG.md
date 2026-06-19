@@ -9,6 +9,17 @@ which are the things a new version delivers.
 
 ## [Unreleased]
 
+### Added
+- `scan --format json` and `scan --format sarif` for machine-readable output. SARIF 2.1.0 uploads to GitHub
+  code scanning (advisory findings map to level `warning`, one rule per citation with an eCFR `helpUri`).
+- `scan --verbose` restores the full issue/remediation/verify block; the default text output is now compact.
+
+### Changed
+- `scan` text output is summary-first and scannable: a one-line summary, resource findings grouped by file
+  as a single compact line each, and account-level findings (for example the audit-controls check) collapsed
+  to one `Account-level` entry instead of repeating once per file (a multi-stack scan no longer prints the
+  same CloudTrail finding N times). `--verbose` shows the full detail.
+
 ### Fixed
 - `AWS::CDK::Metadata` is no longer flagged by the service-eligibility check. It is a synthetic construct CDK
   emits on every synthesized template, so it produced a false "service CDK not HIPAA-eligible" finding once

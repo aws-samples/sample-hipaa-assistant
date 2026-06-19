@@ -52,20 +52,19 @@ hipaa-assistant scan path/to/template.yaml
 $ hipaa-assistant scan template.yaml
 Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 
-template.yaml [164.312(a)(2)(iv)] PatientData (AWS::S3::Bucket)
-  Issue: S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
-  Remediation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). Encryption at rest is addressable: implement it, or document an equivalent measure or rationale per 164.306(d).
-  Verify: https://www.ecfr.gov/current/title-45/section-164.312
+2 potential issue(s) across 1 file(s): 1 on resources, 1 account-level.
+Re-run with --verbose for remediation and the citation link, or `report` for a full document.
 
-template.yaml [164.312(b)] (template)
-  Issue: No AWS::CloudTrail::Trail defined; audit controls require recording and examining activity on systems that contain ePHI.
-  Remediation: Configure an audit trail (AWS::CloudTrail::Trail, multi-region, with log-file validation) and centralize logs for retention and review.
-  Verify: https://www.ecfr.gov/current/title-45/section-164.312
+template.yaml
+  [164.312(a)(2)(iv)] PatientData (AWS::S3::Bucket) — S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
 
-2 potential HIPAA Security Rule issue(s) across 1 file(s).
+Account-level
+  [164.312(b)] No AWS::CloudTrail::Trail is defined; audit controls require recording and examining activity on systems that contain ePHI. CloudTrail is account-level, so it may already be configured outside this template (for example via a landing zone) — confirm one exists.
 
 Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
 ```
+
+Add `--verbose` for the full remediation and citation link per finding.
 
 ### Scan AWS CDK
 
@@ -166,6 +165,9 @@ repos:
 ```
 
 Exit codes: `0` clean or advisory, `1` issues with `--fail-on-findings`, `2` usage or operational error.
+
+For CI, `scan --format sarif` emits SARIF 2.1.0 (upload it to GitHub code scanning); `scan --format json`
+emits findings as JSON.
 
 ## Reports
 
