@@ -54,7 +54,7 @@ Early and built in iterations; each iteration ships something usable.
 | Iteration | Scope | State |
 |---|---|---|
 | 1 | Grounded core + guidance: live eCFR retrieval, control catalog, MCP server | core usable |
-| 2 | Shift-left change analysis: diff-aware checks (MCP tool, pre-commit, CI gate) | started (IaC scan) |
+| 2 | Shift-left change analysis: diff-aware checks (MCP tool, pre-commit, CI gate) | usable (IaC, code, architecture, gate) |
 | 3 | Existing-state posture + self-grounding compliance report | planned |
 | 4 | Polish and reach: broader scope, optional web view, hardened packaging | planned |
 
@@ -85,9 +85,9 @@ Add it to your assistant's MCP configuration:
 ```
 
 Then ask in plain language, for example *"What does HIPAA require for encrypting patient data at
-rest on AWS?"* The assistant calls the `find_controls`, `get_regulation`, `scan_iac`, and `review_code`
-tools, and every answer carries the citation, the published version date, and a source URL you can
-verify.
+rest on AWS?"* The assistant calls the `find_controls`, `get_regulation`, `scan_iac`, `review_code`, and
+`review_architecture` tools, and every answer carries the citation, the published version date, and a
+source URL you can verify.
 
 ## Review application code
 
@@ -96,6 +96,14 @@ high-signal, HIPAA-relevant patterns (disabled TLS verification, weak cryptograp
 credentials, raw ePHI written to logs), each cited to a control with the matched line as evidence.
 Code review is judgment-heavy, so this is deliberately conservative and advisory: the assistant
 decides whether a given code path actually handles ePHI.
+
+## Review an architecture diagram
+
+Share a diagram with your assistant and ask it to review the design. The assistant identifies the
+components and calls `review_architecture`, which returns the HIPAA Security Rule controls that apply
+to that architecture and what to verify, cited to the regulation. A diagram shows topology, not
+configuration, so this is advisory: it tells you what to confirm, never that the architecture is
+compliant. The tool never sees the image; your assistant's vision extracts the components.
 
 ## Scan infrastructure-as-code
 
