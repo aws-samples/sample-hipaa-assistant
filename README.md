@@ -40,6 +40,11 @@ only for reports and the assistant tools, then cached.) Point it at a file or a 
 `.json`, `.yaml`, and `.yml` files (recursively for a directory) and ignores everything else, so you can aim
 it at a whole repo. A repo with no infrastructure-as-code simply reports no findings.
 
+**Using AWS CDK?** `scan` reads synthesized CloudFormation, not CDK source code. Run `cdk synth`, then scan
+the output: `hipaa-assistant scan cdk.out/` — it scans each synthesized `*.template.json` and skips CDK's
+other JSON (`manifest.json`, `tree.json`, asset manifests). You are then checking the resolved template that
+actually deploys.
+
 The rest of this README writes the command as `hipaa-assistant` (no `./`). To run it that way from any
 directory, put it on your `PATH` — either `go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest`
 (it lands in `$(go env GOPATH)/bin`) or move the built binary into a `PATH` directory. Otherwise run it as
