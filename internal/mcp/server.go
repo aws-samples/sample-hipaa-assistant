@@ -323,7 +323,7 @@ func (s *Server) scanIaC(ctx context.Context, content string) map[string]any {
 // with its control mapping, then the verbatim CFR for the cited sections.
 func (s *Server) findingsResult(ctx context.Context, findings []iac.Finding, emptyMessage string) map[string]any {
 	if len(findings) == 0 {
-		return textResult(disclaimer + "\n\n" + emptyMessage)
+		return textResult(disclaimer + "\n\n" + emptyMessage + "\n\n" + catalog.BAAReminder)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n%d potential HIPAA Security Rule issue(s):\n", disclaimer, len(findings))
@@ -346,6 +346,7 @@ func (s *Server) findingsResult(ctx context.Context, findings []iac.Finding, emp
 		}
 	}
 	s.appendGrounding(ctx, &b, sectionsInOrder)
+	b.WriteString("\n" + catalog.BAAReminder + "\n")
 	return textResult(b.String())
 }
 

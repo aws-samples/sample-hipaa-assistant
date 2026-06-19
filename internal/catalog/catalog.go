@@ -90,6 +90,14 @@ func FormatSources(sources []Source) string {
 	return strings.Join(parts, "; ")
 }
 
+// BAAReminder is a standing reminder, cited to 164.308(b)(1), that AWS may
+// handle ePHI only under an accepted AWS Business Associate Addendum. The tool
+// holds no credentials and cannot verify acceptance, so it prompts the user to
+// confirm on each run rather than asserting the BAA is (or is not) in place.
+const BAAReminder = "Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an " +
+	"accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; " +
+	"hipaa-assistant cannot verify this for you."
+
 var technicalSafeguards = []Control{
 	{
 		Citation:    "164.312(a)(1)",

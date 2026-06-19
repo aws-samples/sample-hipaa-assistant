@@ -35,6 +35,7 @@ func TestMarkdownIsSelfGrounding(t *testing.T) {
 	}
 	for _, want := range []string{
 		"not legal advice",
+		"Business Associate Addendum",
 		"### 164.312(a)(2)(iv) Encryption and decryption (Addressable)",
 		"infra/main.tf: aws_db_instance.db",
 		"Remediation: Set storage_encrypted = true.",

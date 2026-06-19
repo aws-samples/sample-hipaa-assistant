@@ -134,10 +134,11 @@ func runScan(args []string) int {
 	}
 	if total == 0 {
 		fmt.Println("\nNo potential HIPAA Security Rule issues found. This is not a guarantee of compliance.")
-		return 0
+	} else {
+		fmt.Printf("\n%d potential HIPAA Security Rule issue(s) across %d file(s).\n", total, len(results))
 	}
-	fmt.Printf("\n%d potential HIPAA Security Rule issue(s) across %d file(s).\n", total, len(results))
-	if *failOnFindings {
+	fmt.Println("\n" + catalog.BAAReminder)
+	if total > 0 && *failOnFindings {
 		return 1
 	}
 	return 0

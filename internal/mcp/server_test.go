@@ -89,6 +89,7 @@ func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
 		"Control:",
 		"Verbatim regulation text:",
 		"§ 164.312 Technical safeguards.", // grounding pulled inline
+		"Business Associate Addendum",     // standing BAA reminder
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("scan_iac output missing %q\n---\n%s", want, text)
