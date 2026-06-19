@@ -85,8 +85,17 @@ Add it to your assistant's MCP configuration:
 ```
 
 Then ask in plain language, for example *"What does HIPAA require for encrypting patient data at
-rest on AWS?"* The assistant calls the `find_controls`, `get_regulation`, and `scan_iac` tools, and
-every answer carries the citation, the published version date, and a source URL you can verify.
+rest on AWS?"* The assistant calls the `find_controls`, `get_regulation`, `scan_iac`, and `review_code`
+tools, and every answer carries the citation, the published version date, and a source URL you can
+verify.
+
+## Review application code
+
+Ask your assistant to review code it has in context, or call `review_code` directly. It flags a few
+high-signal, HIPAA-relevant patterns (disabled TLS verification, weak cryptography, hardcoded
+credentials, raw ePHI written to logs), each cited to a control with the matched line as evidence.
+Code review is judgment-heavy, so this is deliberately conservative and advisory: the assistant
+decides whether a given code path actually handles ePHI.
 
 ## Scan infrastructure-as-code
 
