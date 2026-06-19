@@ -201,7 +201,7 @@ func eligibilityCheck(resources []Resource) []Finding {
 			Type:        r.Type,
 			Citation:    "164.308(b)(1)",
 			Issue:       "Service '" + service + "' is not recognized as HIPAA-eligible; confirm it is on the AWS HIPAA Eligible Services Reference and covered by your AWS BAA before it stores, processes, or transmits ePHI.",
-			Remediation: "Check the AWS HIPAA Eligible Services Reference. If the service is not eligible, do not use it for ePHI; choose an eligible alternative. If it is eligible, ensure your AWS Business Associate Addendum is in place.",
+			Remediation: "Check the AWS HIPAA Eligible Services Reference (https://aws.amazon.com/compliance/hipaa-eligible-services-reference/). If the service is not eligible, do not use it for ePHI; choose an eligible alternative. If it is eligible, ensure your AWS Business Associate Addendum is in place.",
 		})
 	}
 	return findings
