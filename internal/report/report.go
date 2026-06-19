@@ -20,9 +20,8 @@ import (
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
 )
 
-const disclaimer = "Guidance only. This is not legal advice and does not guarantee HIPAA compliance. " +
-	"It identifies potential items to review against the HIPAA Security Rule; confirm compliance with " +
-	"qualified counsel and your security and privacy officers."
+const disclaimer = catalog.Disclaimer + " It identifies potential items to review against the HIPAA " +
+	"Security Rule; confirm compliance with qualified counsel and your security and privacy officers."
 
 // Item is one potential issue tied to a control citation.
 type Item struct {

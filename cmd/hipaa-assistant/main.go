@@ -20,7 +20,7 @@ import (
 	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
 
-const disclaimer = "Guidance only. Not legal advice; does not guarantee HIPAA compliance."
+const disclaimer = catalog.Disclaimer
 
 // version may be set at build time via -ldflags "-X main.version=...". When it
 // is empty (for example after `go install ...@latest`), buildVersion derives it

@@ -50,7 +50,7 @@ hipaa-assistant scan path/to/template.yaml
 
 ```text
 $ hipaa-assistant scan template.yaml
-Guidance only. Not legal advice; does not guarantee HIPAA compliance.
+Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
 
 2 potential issue(s) across 1 file(s): 1 on resources, 1 account-level.
 Re-run with --verbose for remediation and the citation link, or `report` for a full document.

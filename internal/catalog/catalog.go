@@ -99,6 +99,11 @@ func FormatSources(sources []Source) string {
 	return strings.Join(parts, "; ")
 }
 
+// Disclaimer is the canonical "guidance, not legal advice" notice. Every
+// surface (CLI scan, MCP tools, reports) uses it so the legal wording can never
+// diverge between them.
+const Disclaimer = "Guidance only. This is not legal advice and does not guarantee HIPAA compliance."
+
 // BAAReminder is a standing reminder, cited to 164.308(b)(1), that AWS may
 // handle ePHI only under an accepted AWS Business Associate Addendum. The tool
 // holds no credentials and cannot verify acceptance, so it prompts the user to

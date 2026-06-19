@@ -26,7 +26,7 @@ import (
 
 const (
 	serverName = "hipaa-assistant"
-	disclaimer = "Guidance only. This is not legal advice and does not guarantee HIPAA compliance."
+	disclaimer = catalog.Disclaimer
 )
 
 // Version is reported in the MCP initialize handshake; the command sets it from
