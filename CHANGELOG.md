@@ -15,12 +15,19 @@ which are the things a new version delivers.
 - `scan --verbose` restores the full issue/remediation/verify block; the default text output is now compact.
 
 ### Changed
+- Internal consistency (no duplicated definitions that can drift): a single `catalog.Disclaimer` is used by
+  every surface — it was defined three times with divergent wording — and a single `report.ItemsFrom` builds
+  report items for both the CLI and the MCP server (the mapping had been duplicated).
 - `scan` text output is summary-first and scannable: a one-line summary, resource findings grouped by file
   as a single compact line each, and account-level findings (for example the audit-controls check) collapsed
   to one `Account-level` entry instead of repeating once per file (a multi-stack scan no longer prints the
   same CloudTrail finding N times). `--verbose` shows the full detail.
 
 ### Fixed
+- `scan`, `report`, and `--format json`/`sarif` now report the **same** findings. Account-level
+  deduplication lived only in `scan`'s text output, so `report` and the machine formats re-flattened the raw
+  findings and showed account-level findings (for example the CloudTrail audit check) once per scanned file.
+  Deduplication now happens in `scan.Paths`, the single source every surface reads.
 - Reconciled the HIPAA-eligible service list against the AWS HIPAA Eligible Services Reference (last updated
   2026-05-22), adding ~45 missing services that have CloudFormation resource types. This includes two
   namespace fixes where the CloudFormation namespace differs from the service name: Amazon MQ
