@@ -12,6 +12,13 @@ already use and ships no model, so it costs almost nothing to operate.
 
 ![HIPAA Assistant architecture](docs/architecture.svg)
 
+## Prerequisites
+
+- [Go](https://go.dev/dl/) 1.26+ to build from source (or download a prebuilt release binary).
+- An MCP-capable assistant (Kiro, Amazon Q, Claude, Cline) for the conversational tools. The `scan` and
+  `report` commands run standalone, no assistant required.
+- Outbound access to `www.ecfr.gov` on first fetch (then cached). No AWS account or credentials are needed.
+
 ## Quick start
 
 Build with Go 1.26+, then point it at your own CloudFormation or Terraform.
