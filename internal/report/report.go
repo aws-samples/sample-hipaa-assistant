@@ -18,6 +18,8 @@ import (
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
 
 const disclaimer = catalog.Disclaimer + " It identifies potential items to review against the HIPAA " +
@@ -34,6 +36,31 @@ type Item struct {
 // Regulations supplies verbatim CFR section text (cfr.Client satisfies it).
 type Regulations interface {
 	Section(ctx context.Context, section string) (*cfr.Section, error)
+}
+
+// ItemsFrom flattens scan results into report items, the single mapping shared
+// by the CLI and the MCP server. It labels each finding's source: account-level
+// findings (for example audit controls) as "Account-level", and resource
+// findings as "<file>: <resource> (<type>)" — the file prefix is omitted when
+// scanning a single in-memory document (no path), as the MCP server does.
+func ItemsFrom(results []scan.Result) []Item {
+	var items []Item
+	for _, r := range results {
+		for _, f := range r.Findings {
+			source := "Account-level"
+			if f.Resource != iac.TemplateScope {
+				source = f.Resource
+				if r.Path != "" && r.Path != scan.AccountScope {
+					source = r.Path + ": " + f.Resource
+				}
+				if f.Type != "" {
+					source += " (" + f.Type + ")"
+				}
+			}
+			items = append(items, Item{Source: source, Citation: f.Citation, Issue: f.Issue, Remediation: f.Remediation})
+		}
+	}
+	return items
 }
 
 func generatedLine() string {

@@ -257,7 +257,7 @@ func runReport(args []string) int {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
-	items := reportItems(results)
+	items := report.ItemsFrom(results)
 
 	ctx := context.Background()
 	var output string
@@ -287,26 +287,4 @@ func runReport(args []string) int {
 	}
 	fmt.Fprintln(os.Stderr, "wrote", *outPath)
 	return 0
-}
-
-func reportItems(results []scan.Result) []report.Item {
-	var items []report.Item
-	for _, result := range results {
-		for _, f := range result.Findings {
-			source := "Account-level"
-			if result.Path != scan.AccountScope {
-				source = result.Path + ": " + f.Resource
-				if f.Type != "" {
-					source += " (" + f.Type + ")"
-				}
-			}
-			items = append(items, report.Item{
-				Source:      source,
-				Citation:    f.Citation,
-				Issue:       f.Issue,
-				Remediation: f.Remediation,
-			})
-		}
-	}
-	return items
 }

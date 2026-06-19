@@ -22,6 +22,7 @@ import (
 	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/report"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/retrieval"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
 
 const (
@@ -208,14 +209,7 @@ func (s *Server) generateReport(ctx context.Context, _ *sdk.CallToolRequest, in 
 	if err != nil {
 		return errText("Could not parse the infrastructure-as-code: " + err.Error()), nil, nil
 	}
-	items := make([]report.Item, 0, len(findings))
-	for _, f := range findings {
-		source := f.Resource
-		if f.Type != "" {
-			source += " (" + f.Type + ")"
-		}
-		items = append(items, report.Item{Source: source, Citation: f.Citation, Issue: f.Issue, Remediation: f.Remediation})
-	}
+	items := report.ItemsFrom([]scan.Result{{Findings: findings}})
 	markdown, err := report.Markdown(ctx, items, s.regs)
 	if err != nil {
 		return errText("Could not build the report: " + err.Error()), nil, nil
