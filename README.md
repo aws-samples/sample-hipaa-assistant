@@ -69,12 +69,12 @@ Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an
 
 ### Scan AWS CDK
 
-CDK source is not scanned directly — synthesize first, then scan the output directory `cdk synth` reports.
-The default is `cdk.out/`; some setups (including Brazil packages) write to `build/cdk.out/`.
+CDK source is not scanned directly — synthesize first, then scan the output directory (`cdk synth` reports
+where it wrote the templates; the default is `cdk.out/`):
 
 ```sh
 cdk synth
-hipaa-assistant scan cdk.out/        # or the path cdk synth reported, e.g. build/cdk.out/
+hipaa-assistant scan cdk.out/
 ```
 
 ### Build from source
