@@ -357,6 +357,15 @@ func TestTemplateChecks(t *testing.T) {
 	if contains(got["Ok"], "164.308(b)(1)") {
 		t.Errorf("S3 is HIPAA-eligible and must not be flagged, got %v", got["Ok"])
 	}
+
+	// AWS::CDK::Metadata is a synthetic CDK construct, not a service that holds
+	// ePHI; it must never be flagged as an unrecognized service "CDK".
+	const cdkMeta = `{"Resources":{"CDKMetadata":{"Type":"AWS::CDK::Metadata","Properties":{}},"Trail":{"Type":"AWS::CloudTrail::Trail"}}}`
+	for _, f := range scanCFN(t, cdkMeta) {
+		if f.Citation == "164.308(b)(1)" {
+			t.Errorf("AWS::CDK::Metadata must not produce an eligibility finding, got %q on %q", f.Issue, f.Resource)
+		}
+	}
 }
 
 func TestEligibilityOneFindingPerService(t *testing.T) {

@@ -158,6 +158,14 @@ var hipaaEligibleServices = map[string]bool{
 	"CodeCommit": true, "CodeDeploy": true, "CodeArtifact": true,
 }
 
+// nonServiceResourceTypes are synthetic CloudFormation/CDK constructs that do
+// not provision an AWS service handling ePHI, so they are excluded from the
+// service-eligibility check. Without this, AWS::CDK::Metadata (emitted on every
+// CDK-synthesized template) would be flagged as an unrecognized service "CDK".
+var nonServiceResourceTypes = map[string]bool{
+	"AWS::CDK::Metadata": true,
+}
+
 // cfnServiceToken returns the service namespace of a CloudFormation type, for
 // example "S3" from "AWS::S3::Bucket". It returns "" for types that are not in
 // the "AWS::Service::Resource" form (for example custom resources).
@@ -179,7 +187,7 @@ func eligibilityCheck(resources []Resource) []Finding {
 	var findings []Finding
 	for _, r := range resources {
 		service := cfnServiceToken(r.Type)
-		if service == "" || hipaaEligibleServices[service] || seen[service] {
+		if service == "" || nonServiceResourceTypes[r.Type] || hipaaEligibleServices[service] || seen[service] {
 			continue
 		}
 		seen[service] = true
