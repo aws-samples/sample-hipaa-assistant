@@ -54,7 +54,7 @@ Early and built in iterations; each iteration ships something usable.
 | Iteration | Scope | State |
 |---|---|---|
 | 1 | Grounded core + guidance: live eCFR retrieval, control catalog, MCP server | core usable |
-| 2 | Shift-left change analysis: diff-aware checks (MCP tool, pre-commit, CI gate) | planned |
+| 2 | Shift-left change analysis: diff-aware checks (MCP tool, pre-commit, CI gate) | started (IaC scan) |
 | 3 | Existing-state posture + self-grounding compliance report | planned |
 | 4 | Polish and reach: broader scope, optional web view, hardened packaging | planned |
 
@@ -85,8 +85,21 @@ Add it to your assistant's MCP configuration:
 ```
 
 Then ask in plain language, for example *"What does HIPAA require for encrypting patient data at
-rest on AWS?"* The assistant calls the `find_controls` and `get_regulation` tools, and every answer
-carries the citation, the published version date, and a source URL you can verify.
+rest on AWS?"* The assistant calls the `find_controls`, `get_regulation`, and `scan_iac` tools, and
+every answer carries the citation, the published version date, and a source URL you can verify.
+
+## Scan infrastructure-as-code
+
+Scan a CloudFormation template for potential HIPAA Security Rule gaps, either through the `scan_iac`
+tool in your assistant or headless from the CLI:
+
+```sh
+hipaa-agent scan template.json
+```
+
+Each finding is advisory and cited to a control, with concrete remediation and the Required vs
+Addressable nuance. The scanner flags candidates for review; it cannot know which resources hold ePHI,
+and it never reports "compliant." (CloudFormation JSON today; Terraform and YAML are next.)
 
 ## Build and test
 

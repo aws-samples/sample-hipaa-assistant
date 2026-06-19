@@ -104,6 +104,17 @@ The project ships in iterations, each one usable on its own:
 
 We will update this post as each iteration lands.
 
+## Updates
+
+**2026-06-18.** Iteration 1 (grounded core: live eCFR retrieval, the §164.312 control catalog, and the
+MCP server with `find_controls` and `get_regulation`) is usable. Iteration 2 has started: a
+CloudFormation scanner is available as the `scan_iac` MCP tool and the `hipaa-agent scan` CLI. Each
+finding is advisory, cited to a control, and carries concrete remediation plus the Required vs
+Addressable nuance, with the verbatim CFR pulled inline. A credibility audit re-anchored our references
+onto living sources, and we confirmed the design stays complementary to AWS Continuum (vulnerability
+lifecycle) and the AWS MCP Server (live AWS access we compose with for posture scanning, rather than
+handling credentials ourselves).
+
 ## Conclusion
 
 HIPAA readiness should not require a five-figure platform or a compliance specialist on staff just to
