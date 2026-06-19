@@ -198,4 +198,4 @@ docs/            architecture diagram and reference material
 
 ## License
 
-To be determined before any public release.
+This library is licensed under the MIT-0 License. See the [LICENSE](LICENSE) file.
