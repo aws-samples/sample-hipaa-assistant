@@ -25,14 +25,22 @@ and AWS Security Hub for continuous, live coverage of deployed resources.
 
 ## Quick start
 
-Build with Go 1.26+, then point it at your own CloudFormation or Terraform.
+Install it with Go 1.26+ (it lands in `$(go env GOPATH)/bin`; make sure that is on your `PATH`), then point
+it at your own CloudFormation or Terraform.
+
+```sh
+go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
+
+hipaa-assistant scan path/to/template.yaml   # a file or a directory
+```
+
+Prefer to build from source? Clone, build, and run the local binary instead:
 
 ```sh
 git clone https://github.com/aws-samples/sample-hipaa-assistant.git
 cd sample-hipaa-assistant
 go build -o hipaa-assistant ./cmd/hipaa-assistant
-
-./hipaa-assistant scan path/to/template.yaml   # a file or a directory
+./hipaa-assistant scan path/to/template.yaml
 ```
 
 `scan` runs fully offline and needs no AWS credentials. (Verbatim CFR text is fetched from `www.ecfr.gov`
@@ -45,10 +53,8 @@ the output: `hipaa-assistant scan cdk.out/` — it scans each synthesized `*.tem
 other JSON (`manifest.json`, `tree.json`, asset manifests). You are then checking the resolved template that
 actually deploys.
 
-The rest of this README writes the command as `hipaa-assistant` (no `./`). To run it that way from any
-directory, put it on your `PATH` — either `go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest`
-(it lands in `$(go env GOPATH)/bin`) or move the built binary into a `PATH` directory. Otherwise run it as
-`./hipaa-assistant` from the build directory.
+The rest of this README writes the command as `hipaa-assistant` (no `./`), as installed above. If you built
+from source instead, run it as `./hipaa-assistant` from the build directory.
 
 ```text
 $ hipaa-assistant scan template.yaml
