@@ -463,3 +463,55 @@ resource "aws_cloudtrail" "trail" {
 		t.Errorf("studio: expected network and at-rest findings, got %v", got["studio"])
 	}
 }
+
+func TestEligibilityFlagsNonEligibleService(t *testing.T) {
+	// SimpleDB is a real AWS service that is not on the HIPAA Eligible list.
+	const cfn = `{
+  "Resources": {
+    "Store": {"Type": "AWS::SimpleDB::Domain", "Properties": {}},
+    "Ok":    {"Type": "AWS::S3::Bucket", "Properties": {"BucketEncryption": {}}},
+    "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	got := citationsByResource(scanCFN(t, cfn))
+	if !contains(got["Store"], "164.308(b)(1)") {
+		t.Errorf("Store: expected HIPAA-eligibility finding for SimpleDB, got %v", got["Store"])
+	}
+	// Eligible services must not be flagged for eligibility.
+	if contains(got["Ok"], "164.308(b)(1)") {
+		t.Errorf("Ok: S3 is HIPAA-eligible and must not be flagged, got %v", got["Ok"])
+	}
+}
+
+func TestEligibilityOneFindingPerService(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "A":     {"Type": "AWS::SimpleDB::Domain", "Properties": {}},
+    "B":     {"Type": "AWS::SimpleDB::Domain", "Properties": {}},
+    "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	count := 0
+	for _, f := range scanCFN(t, cfn) {
+		if f.Citation == "164.308(b)(1)" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected exactly one eligibility finding per distinct service, got %d", count)
+	}
+}
+
+func TestCfnServiceToken(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"AWS::S3::Bucket", "S3"},
+		{"AWS::OpenSearchService::Domain", "OpenSearchService"},
+		{"Custom::MyResource", ""},
+		{"AWS::S3", ""},
+	}
+	for _, c := range cases {
+		if got := cfnServiceToken(c.in); got != c.want {
+			t.Errorf("cfnServiceToken(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

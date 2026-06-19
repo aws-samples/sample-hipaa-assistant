@@ -231,4 +231,14 @@ var administrativeSafeguards = []Control{
 		Guidance:    "Establish and maintain retrievable exact copies of ePHI. On AWS, enable automated backups on data stores (RDS BackupRetentionPeriod, DynamoDB point-in-time recovery) and consider centralizing and scheduling them with AWS Backup. Data backup is a Required implementation specification of the contingency-plan standard.",
 		Sources:     []Source{nist80066, awsHipaaCompliance},
 	},
+	{
+		Citation:    "164.308(b)(1)",
+		Section:     "164.308",
+		Label:       "Business associate contracts and other arrangements",
+		Designation: Standard,
+		Topics:      []string{"business associate", "baa", "hipaa eligible", "eligible service", "eligible services", "satisfactory assurances", "covered service"},
+		AWSServices: []string{"AWS Artifact (AWS BAA)", "AWS HIPAA Eligible Services Reference"},
+		Guidance:    "A covered entity may let a business associate handle ePHI only with satisfactory assurances (a BAA). On AWS this means accepting the AWS Business Associate Addendum and using only services on the AWS HIPAA Eligible Services Reference for ePHI; a service that is not HIPAA-eligible must not store, process, or transmit ePHI.",
+		Sources:     []Source{awsHipaaEligible, awsHipaaCompliance},
+	},
 }

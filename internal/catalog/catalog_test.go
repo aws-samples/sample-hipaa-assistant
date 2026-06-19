@@ -62,8 +62,13 @@ func TestDesignationsMatchRegulation(t *testing.T) {
 		verbatim := load(c.Section)
 		var phrase string
 		if c.Designation == Standard {
-			phrase = "Standard: " + c.Label + "."
+			// Sections format standards differently: 164.312 prefixes
+			// "Standard:" inline, while 164.308(b) states the label without it.
+			// Require the label text itself to appear verbatim.
+			phrase = c.Label
 		} else {
+			// Required/Addressable always carry the inline designation marker.
+			// This is the high-stakes distinction, so check it exactly.
 			phrase = c.Label + " (" + string(c.Designation) + ")."
 		}
 		if !strings.Contains(verbatim, phrase) {

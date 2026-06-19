@@ -36,6 +36,10 @@ which are the things a new version delivers.
   Technical Safeguards and what to verify.
 - Self-grounding compliance reports in HTML, Markdown, and CSV (`internal/report`); HTML embeds a
   client-side "Download CSV" button.
+- HIPAA service-eligibility check cited to 164.308(b)(1) (Business associate contracts): each
+  CloudFormation resource's AWS service is checked against a curated AWS HIPAA Eligible Services list, and an
+  advisory finding asks you to confirm any unrecognized service against the reference and your AWS BAA before
+  it handles ePHI.
 - CLI: `hipaa-assistant mcp | scan [--fail-on-findings] | report [--format html|md|csv] [--out] | version`,
   plus a pre-commit hook and a CI gate driven by `--fail-on-findings`. Each `scan` finding prints a `Verify`
   link to the eCFR source for its cited section.

@@ -151,7 +151,9 @@ HTTPS; Amazon SageMaker notebook and Studio-domain internet exposure and volume 
 agent and guardrail encryption keys). A rule is added only where the state is observable in the template.
 Where a service is encrypted by default (Bedrock, SageMaker), the tool flags the absence of a
 customer-managed KMS key as an Addressable encryption-at-rest item, worded to acknowledge the default rather
-than claiming the data is unencrypted.
+than claiming the data is unencrypted. It also checks that each resource's AWS service is on the AWS HIPAA
+Eligible Services Reference (cited to §164.308(b)(1)): a service it does not recognize as eligible is flagged
+for you to confirm against the reference and your AWS BAA before it handles ePHI.
 
 ## Review application code, an architecture, or live posture
 
@@ -210,13 +212,15 @@ compliance.
 ## Scope and disclaimer
 
 `hipaa-assistant` covers the parts of the **HIPAA Security Rule (45 CFR Part 164 Subpart C)** that are
-verifiable from AWS architecture and configuration: the **Technical Safeguards in §164.312** in full, plus
-the **Data backup plan, §164.308(a)(7)(ii)(A)** (a Required administrative safeguard), which maps to
-concrete backup mechanisms it can check (RDS automated backups, DynamoDB point-in-time recovery). It does
-not cover the rest of HIPAA (for example the Privacy Rule, Breach Notification, or the administrative and
-physical safeguards that are organizational process rather than a technical fact). The guiding rule: the
-tool reports only what it can ground in an observable technical fact, so it scales to new controls as they
-become checkable rather than guessing at process.
+verifiable from AWS architecture and configuration: the **Technical Safeguards in §164.312** in full, the
+**Data backup plan, §164.308(a)(7)(ii)(A)** (a Required administrative safeguard) mapped to concrete backup
+mechanisms (RDS automated backups, DynamoDB point-in-time recovery), and **Business associate contracts,
+§164.308(b)(1)**, surfaced as a check that each resource's AWS service is on the AWS HIPAA Eligible Services
+Reference (a service that is not eligible must not handle ePHI under the AWS BAA). It does not cover the rest
+of HIPAA (for example the Privacy Rule, Breach Notification, or the administrative and physical safeguards
+that are organizational process rather than a technical fact). The guiding rule: the tool reports only what
+it can ground in an observable technical fact, so it scales to new controls as they become checkable rather
+than guessing at process.
 
 It provides **cited guidance, not legal advice, and it does not determine or guarantee HIPAA compliance.**
 It never reports a resource as "compliant"; it surfaces potential issues to review, each tied to verbatim
@@ -242,7 +246,7 @@ hipaa-assistant version                       # print the version
 ```
 cmd/hipaa-assistant/   CLI entrypoint: mcp | scan | report | version
 internal/cfr/          live, verbatim CFR retrieval from eCFR (citation + version + source URL)
-internal/catalog/      control catalog and AWS mappings: 45 CFR 164.312 + §164.308(a)(7) data backup (cited)
+internal/catalog/      control catalog and AWS mappings: 45 CFR 164.312 + §164.308(a)(7) data backup + §164.308(b)(1) BAA eligibility (cited)
 internal/retrieval/    deterministic lexical retriever behind a Retriever interface (semantic-layer seam)
 internal/iac/          CloudFormation (JSON/YAML) and Terraform parsing and dialect-aware rules
 internal/code/         application source review (high-signal, cited patterns)

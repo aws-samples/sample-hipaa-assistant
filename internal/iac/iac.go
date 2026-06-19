@@ -59,7 +59,7 @@ func ScanIaC(content []byte) ([]Finding, error) {
 
 // ScanCloudFormation applies the CloudFormation rules to normalized resources.
 func ScanCloudFormation(resources []Resource) []Finding {
-	return scanWith(resources, cloudformationRules, auditTrailCheck("AWS::CloudTrail::Trail"))
+	return scanWith(resources, cloudformationRules, auditTrailCheck("AWS::CloudTrail::Trail"), eligibilityCheck)
 }
 
 // ScanTerraform applies the Terraform rules to normalized resources.
@@ -67,7 +67,7 @@ func ScanTerraform(resources []Resource) []Finding {
 	return scanWith(resources, terraformRules, auditTrailCheck("aws_cloudtrail"))
 }
 
-func scanWith(resources []Resource, rules []rule, templateCheck func([]Resource) []Finding) []Finding {
+func scanWith(resources []Resource, rules []rule, templateChecks ...func([]Resource) []Finding) []Finding {
 	var findings []Finding
 	for _, r := range resources {
 		for _, ru := range rules {
@@ -79,7 +79,10 @@ func scanWith(resources []Resource, rules []rule, templateCheck func([]Resource)
 			}
 		}
 	}
-	return append(findings, templateCheck(resources)...)
+	for _, check := range templateChecks {
+		findings = append(findings, check(resources)...)
+	}
+	return findings
 }
 
 // auditTrailCheck flags the absence of any audit trail of the given type, since
@@ -98,6 +101,82 @@ func auditTrailCheck(trailType string) func([]Resource) []Finding {
 			Remediation: "Configure an audit trail (" + trailType + ", multi-region, with log-file validation) and centralize logs for retention and review.",
 		}}
 	}
+}
+
+// hipaaEligibleServices is the set of AWS service namespaces (the "S3" in
+// "AWS::S3::Bucket") that this tool recognizes as HIPAA-eligible per the AWS
+// HIPAA Eligible Services Reference (see catalog control 164.308(b)(1)). The
+// list is curated and dated (refreshed 2026-06; verify against the live
+// reference). The eligibility finding is advisory ("verify"), so an omission
+// prompts a harmless re-check rather than a false assertion of non-eligibility.
+var hipaaEligibleServices = map[string]bool{
+	// Storage and databases
+	"S3": true, "RDS": true, "DynamoDB": true, "EFS": true, "FSx": true, "Backup": true,
+	"ElastiCache": true, "Neptune": true, "DocDB": true, "Redshift": true, "MemoryDB": true,
+	"Timestream": true, "QLDB": true, "Keyspaces": true, "DAX": true, "S3Outposts": true,
+	// Compute and containers
+	"EC2": true, "Lambda": true, "ECS": true, "EKS": true, "ECR": true, "Batch": true,
+	"AutoScaling": true, "ElasticBeanstalk": true, "AppRunner": true, "ApplicationAutoScaling": true,
+	// Networking and delivery
+	"ElasticLoadBalancingV2": true, "ElasticLoadBalancing": true, "Route53": true, "CloudFront": true,
+	"ApiGateway": true, "ApiGatewayV2": true, "GlobalAccelerator": true, "CertificateManager": true,
+	// Analytics and ML/GenAI
+	"EMR": true, "Glue": true, "Athena": true, "Kinesis": true, "KinesisFirehose": true,
+	"OpenSearchService": true, "Elasticsearch": true, "MSK": true, "QuickSight": true,
+	"LakeFormation": true, "DataZone": true, "SageMaker": true, "Bedrock": true, "BedrockAgentCore": true,
+	"Comprehend": true, "ComprehendMedical": true, "Textract": true, "Transcribe": true,
+	"Translate": true, "Rekognition": true, "Kendra": true, "Personalize": true, "Polly": true,
+	"Forecast": true, "Connect": true,
+	// Security, identity, and management
+	"KMS": true, "IAM": true, "SecretsManager": true, "SSM": true, "CloudTrail": true,
+	"CloudWatch": true, "Logs": true, "Config": true, "GuardDuty": true, "Macie": true,
+	"SecurityHub": true, "Inspector": true, "WAFv2": true, "Shield": true, "NetworkFirewall": true,
+	"Organizations": true, "CloudFormation": true, "ResourceGroups": true, "ServiceCatalog": true,
+	"Cognito": true,
+	// Integration and messaging
+	"SNS": true, "SQS": true, "StepFunctions": true, "Events": true, "Scheduler": true,
+	"MQ": true, "AppFlow": true, "SES": true, "Pinpoint": true,
+	// Migration and transfer
+	"DMS": true, "DataSync": true, "Transfer": true, "StorageGateway": true,
+	// End-user computing and developer tools
+	"WorkSpaces": true, "AppStream": true, "CodeBuild": true, "CodePipeline": true,
+	"CodeCommit": true, "CodeDeploy": true, "CodeArtifact": true,
+}
+
+// cfnServiceToken returns the service namespace of a CloudFormation type, for
+// example "S3" from "AWS::S3::Bucket". It returns "" for types that are not in
+// the "AWS::Service::Resource" form (for example custom resources).
+func cfnServiceToken(resourceType string) string {
+	parts := strings.Split(resourceType, "::")
+	if len(parts) >= 3 && parts[0] == "AWS" {
+		return parts[1]
+	}
+	return ""
+}
+
+// eligibilityCheck flags any AWS service the tool does not recognize as
+// HIPAA-eligible, so it is confirmed against the AWS HIPAA Eligible Services
+// Reference (and covered by the AWS BAA) before it touches ePHI. It emits one
+// advisory finding per distinct unrecognized service. CloudFormation only: a
+// Terraform resource type does not cleanly identify its AWS service.
+func eligibilityCheck(resources []Resource) []Finding {
+	seen := map[string]bool{}
+	var findings []Finding
+	for _, r := range resources {
+		service := cfnServiceToken(r.Type)
+		if service == "" || hipaaEligibleServices[service] || seen[service] {
+			continue
+		}
+		seen[service] = true
+		findings = append(findings, Finding{
+			Resource:    r.Name,
+			Type:        r.Type,
+			Citation:    "164.308(b)(1)",
+			Issue:       "Service '" + service + "' is not recognized as HIPAA-eligible; confirm it is on the AWS HIPAA Eligible Services Reference and covered by your AWS BAA before it stores, processes, or transmits ePHI.",
+			Remediation: "Check the AWS HIPAA Eligible Services Reference. If the service is not eligible, do not use it for ePHI; choose an eligible alternative. If it is eligible, ensure your AWS Business Associate Addendum is in place.",
+		})
+	}
+	return findings
 }
 
 var cloudformationRules = []rule{
