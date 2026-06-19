@@ -44,3 +44,26 @@ func Concerns() []Concern {
 		},
 	}
 }
+
+// ConcernByCitation returns the concern for a control citation, if it is one of
+// the recognized application-code concerns. review_code uses this to validate
+// the citations the assistant attaches to its findings, so a finding can never
+// carry a fabricated citation.
+func ConcernByCitation(citation string) (Concern, bool) {
+	for _, c := range Concerns() {
+		if c.Citation == citation {
+			return c, true
+		}
+	}
+	return Concern{}, false
+}
+
+// Citations returns the recognized application-code concern citations.
+func Citations() []string {
+	concerns := Concerns()
+	out := make([]string, len(concerns))
+	for i, c := range concerns {
+		out[i] = c.Citation
+	}
+	return out
+}

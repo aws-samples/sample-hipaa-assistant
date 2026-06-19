@@ -78,6 +78,15 @@ type liveResource struct {
 	Properties map[string]any `json:"properties"`
 }
 
+// codeFinding is an issue the assistant identified while reviewing source code,
+// tagged with the control citation it maps to. review_code grounds these; the
+// assistant does the analysis.
+type codeFinding struct {
+	Citation string `json:"citation"`
+	Location string `json:"location"`
+	Detail   string `json:"detail"`
+}
+
 // Serve reads newline-delimited JSON-RPC messages until the input closes.
 // Notifications (requests without an id) produce no response.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
@@ -163,10 +172,24 @@ func toolDefinitions() []map[string]any {
 		},
 		{
 			"name":        "review_code",
-			"description": "Returns the HIPAA Security Rule concerns and cited controls to check when reviewing application source that may handle ePHI (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs), with the verbatim regulation text. You perform the code analysis against this grounding and cite the control for anything you flag; apply judgment about whether a code path actually handles ePHI. Advisory; not a guarantee of compliance.",
+			"description": "Review application source for HIPAA Security Rule issues. Call with no arguments to get the cited concerns to check (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs). You perform the analysis, then call again with `findings` — each {citation, location, detail} tagged with one of the listed control citations — to get them returned as structured, cited findings with verbatim CFR. Advisory; apply judgment about whether a code path actually handles ePHI; not a guarantee of compliance.",
 			"inputSchema": map[string]any{
-				"type":       "object",
-				"properties": map[string]any{"content": stringArg("Optional: the source under review. The assistant performs the analysis; this tool returns the cited concerns to check against.")},
+				"type": "object",
+				"properties": map[string]any{
+					"findings": map[string]any{
+						"type":        "array",
+						"description": "The issues you found while reviewing the code. Omit to first retrieve the concerns to check. Each item tags the issue with the control it maps to.",
+						"items": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"citation": stringArg("Control citation: one of 164.312(e)(1), 164.312(a)(2)(iv), 164.312(a)(1), 164.312(b)."),
+								"location": stringArg("Where in the code, for example file and line."),
+								"detail":   stringArg("What you found and why it is a concern."),
+							},
+							"required": []string{"citation"},
+						},
+					},
+				},
 			},
 		},
 		{
@@ -224,6 +247,7 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 			Content    string         `json:"content"`
 			Components []string       `json:"components"`
 			Resources  []liveResource `json:"resources"`
+			Findings   []codeFinding  `json:"findings"`
 		} `json:"arguments"`
 	}
 	if err := json.Unmarshal(params, &call); err != nil {
@@ -237,7 +261,7 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (any, *rp
 	case "scan_iac":
 		return s.scanIaC(ctx, call.Arguments.Content), nil
 	case "review_code":
-		return s.reviewCode(ctx), nil
+		return s.reviewCode(ctx, call.Arguments.Findings), nil
 	case "review_architecture":
 		return s.reviewArchitecture(ctx, call.Arguments.Components), nil
 	case "generate_report":
@@ -353,24 +377,49 @@ func (s *Server) findingsResult(ctx context.Context, findings []iac.Finding, emp
 	return textResult(b.String())
 }
 
-// reviewCode returns the cited checklist of HIPAA-relevant code concerns plus
-// the verbatim CFR. The assistant performs the actual code analysis (judging
-// whether a path handles ePHI) and cites the control for what it flags.
-func (s *Server) reviewCode(ctx context.Context) map[string]any {
+// reviewCode grounds the assistant's code review. With no findings it returns
+// the cited checklist of concerns to look for; with findings it returns them as
+// structured, cited output, validating each citation against a real control and
+// appending the verbatim CFR. The assistant performs the analysis (judging
+// whether a path handles ePHI); this enforces the citations and grounding.
+func (s *Server) reviewCode(ctx context.Context, findings []codeFinding) map[string]any {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\nReview the application source for these HIPAA Security Rule concerns. You perform the analysis; "+
-		"apply judgment about whether a code path actually handles ePHI, and cite the control for anything you flag.\n", disclaimer)
 	var sectionsInOrder []string
 	seenSection := map[string]bool{}
-	for _, c := range code.Concerns() {
-		fmt.Fprintf(&b, "\n[%s] %s\n  Look for: %s\n", c.Citation, c.Topic, c.LookFor)
-		if control, ok := catalog.ByCitation(c.Citation); ok {
-			fmt.Fprintf(&b, "  Control: %s (%s)\n", control.Label, control.Designation)
-			if !seenSection[control.Section] {
-				seenSection[control.Section] = true
-				sectionsInOrder = append(sectionsInOrder, control.Section)
-			}
+	addSection := func(citation string) {
+		if control, ok := catalog.ByCitation(citation); ok && !seenSection[control.Section] {
+			seenSection[control.Section] = true
+			sectionsInOrder = append(sectionsInOrder, control.Section)
 		}
+	}
+
+	if len(findings) == 0 {
+		fmt.Fprintf(&b, "%s\n\nReview the application source for these HIPAA Security Rule concerns, then call review_code "+
+			"again with the issues you find (each tagged with its control citation) to ground them:\n", disclaimer)
+		for _, c := range code.Concerns() {
+			fmt.Fprintf(&b, "\n[%s] %s\n  Look for: %s\n", c.Citation, c.Topic, c.LookFor)
+			addSection(c.Citation)
+		}
+		s.appendGrounding(ctx, &b, sectionsInOrder)
+		return textResult(b.String())
+	}
+
+	fmt.Fprintf(&b, "%s\n\n%d code finding(s), grounded to the HIPAA Security Rule:\n", disclaimer, len(findings))
+	for _, f := range findings {
+		concern, ok := code.ConcernByCitation(f.Citation)
+		if !ok {
+			fmt.Fprintf(&b, "\n[unrecognized: %s] %s\n  %s\n  Note: not a recognized application-code control. Use one of: %s.\n",
+				f.Citation, f.Location, f.Detail, strings.Join(code.Citations(), ", "))
+			continue
+		}
+		fmt.Fprintf(&b, "\n[%s] %s", f.Citation, f.Location)
+		if control, ok := catalog.ByCitation(f.Citation); ok {
+			fmt.Fprintf(&b, "\n  Concern: %s\n  Control: %s (%s)\n", concern.Topic, control.Label, control.Designation)
+		}
+		if strings.TrimSpace(f.Detail) != "" {
+			fmt.Fprintf(&b, "  Detail: %s\n", f.Detail)
+		}
+		addSection(f.Citation)
 	}
 	s.appendGrounding(ctx, &b, sectionsInOrder)
 	return textResult(b.String())

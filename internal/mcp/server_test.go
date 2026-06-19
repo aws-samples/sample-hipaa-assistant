@@ -130,12 +130,30 @@ func TestReviewCodeIsGroundedAndCited(t *testing.T) {
 		"[164.312(e)(1)]",     // encryption-in-transit concern
 		"[164.312(a)(2)(iv)]", // weak-cryptography concern
 		"Look for:",
-		"Control:",
 		"Verbatim regulation text:",
 		"§ 164.312 Technical safeguards.", // grounding pulled inline
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("review_code output missing %q\n---\n%s", want, text)
+		}
+	}
+}
+
+// With findings, review_code grounds them into structured, cited output and
+// rejects citations that are not real application-code controls (no fabrication).
+func TestReviewCodeGroundsFindings(t *testing.T) {
+	raw := run(t, newServer(fakeRegulations{section: fixtureSection()}),
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"review_code","arguments":{"findings":[{"citation":"164.312(e)(1)","location":"client.go:42","detail":"TLS verification disabled"},{"citation":"164.999(z)","location":"x.go:1","detail":"bogus"}]}}}`)
+	text := toolText(t, raw)
+	for _, want := range []string{
+		"[164.312(e)(1)] client.go:42",
+		"Control:",
+		"TLS verification disabled",
+		"unrecognized: 164.999(z)", // invalid citation flagged, not grounded
+		"Verbatim regulation text:",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("review_code grounding output missing %q\n---\n%s", want, text)
 		}
 	}
 }
