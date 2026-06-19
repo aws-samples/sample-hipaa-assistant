@@ -166,6 +166,13 @@ func verbatimText(raw string) string {
 	return strings.TrimSpace(whitespacePattern.ReplaceAllString(unescaped, " "))
 }
 
+// SectionSourceURL returns the public eCFR URL for a Title 45 section. It
+// performs no network call, so callers (for example the CLI scan output) can
+// cite a verifiable source even in offline, no-fetch paths.
+func SectionSourceURL(section string) string {
+	return fmt.Sprintf("%s/current/title-%s/section-%s", ecfrBaseURL, publicWelfare, section)
+}
+
 // ParseSection turns eCFR section XML (a DIV8 element) into a Section. It is
 // exported so other packages can validate their metadata against the verbatim
 // regulation text using saved fixtures, without a network call.
@@ -193,6 +200,6 @@ func ParseSection(sectionXML []byte, issueDate, section string) (*Section, error
 		Heading:     verbatimText(parsed.Heading),
 		Paragraphs:  paragraphs,
 		VersionDate: issueDate,
-		SourceURL:   fmt.Sprintf("%s/current/title-%s/section-%s", ecfrBaseURL, publicWelfare, section),
+		SourceURL:   SectionSourceURL(section),
 	}, nil
 }

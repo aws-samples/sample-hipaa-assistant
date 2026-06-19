@@ -127,6 +127,9 @@ func runScan(args []string) int {
 				fmt.Printf(" (%s)", f.Type)
 			}
 			fmt.Printf("\n  Issue: %s\n  Remediation: %s\n", f.Issue, f.Remediation)
+			if control, ok := catalog.ByCitation(f.Citation); ok {
+				fmt.Printf("  Verify: %s\n", cfr.SectionSourceURL(control.Section))
+			}
 		}
 	}
 	if total == 0 {

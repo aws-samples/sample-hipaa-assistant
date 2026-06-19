@@ -40,20 +40,26 @@ func TestControlsWellFormed(t *testing.T) {
 // in the catalog must appear in the verbatim CFR text exactly as published.
 // If we mislabel a Required spec as Addressable (or vice versa), this fails.
 func TestDesignationsMatchRegulation(t *testing.T) {
-	data, err := os.ReadFile("../cfr/testdata/164.312.xml")
-	if err != nil {
-		t.Fatalf("read fixture: %v", err)
+	verbatimBySection := map[string]string{}
+	load := func(section string) string {
+		if text, ok := verbatimBySection[section]; ok {
+			return text
+		}
+		data, err := os.ReadFile("../cfr/testdata/" + section + ".xml")
+		if err != nil {
+			t.Fatalf("read fixture for %s: %v", section, err)
+		}
+		parsed, err := cfr.ParseSection(data, "2026-06-17", section)
+		if err != nil {
+			t.Fatalf("parse fixture for %s: %v", section, err)
+		}
+		text := strings.Join(parsed.Paragraphs, "\n")
+		verbatimBySection[section] = text
+		return text
 	}
-	section, err := cfr.ParseSection(data, "2026-06-17", "164.312")
-	if err != nil {
-		t.Fatalf("parse fixture: %v", err)
-	}
-	verbatim := strings.Join(section.Paragraphs, "\n")
 
 	for _, c := range Controls() {
-		if c.Section != "164.312" {
-			continue
-		}
+		verbatim := load(c.Section)
 		var phrase string
 		if c.Designation == Standard {
 			phrase = "Standard: " + c.Label + "."
@@ -61,8 +67,8 @@ func TestDesignationsMatchRegulation(t *testing.T) {
 			phrase = c.Label + " (" + string(c.Designation) + ")."
 		}
 		if !strings.Contains(verbatim, phrase) {
-			t.Errorf("%s: regulation text does not contain %q; label or designation is wrong",
-				c.Citation, phrase)
+			t.Errorf("%s: regulation text for %s does not contain %q; label or designation is wrong",
+				c.Citation, c.Section, phrase)
 		}
 	}
 }

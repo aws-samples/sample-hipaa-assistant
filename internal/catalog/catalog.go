@@ -58,15 +58,21 @@ var (
 	}
 )
 
-// Controls returns the curated catalog. Current scope: 45 CFR 164.312
-// (Technical Safeguards), the most AWS-actionable part of the Security Rule.
+// Controls returns the curated catalog. Current scope: the parts of the HIPAA
+// Security Rule that are verifiable from AWS architecture and configuration:
+// 45 CFR 164.312 (Technical Safeguards) in full, plus the data backup plan in
+// 164.308(a)(7) (Administrative Safeguards), which maps to concrete, checkable
+// AWS backup mechanisms.
 func Controls() []Control {
-	return technicalSafeguards
+	all := make([]Control, 0, len(technicalSafeguards)+len(administrativeSafeguards))
+	all = append(all, technicalSafeguards...)
+	all = append(all, administrativeSafeguards...)
+	return all
 }
 
 // ByCitation returns the control with the given citation (e.g. "164.312(b)").
 func ByCitation(citation string) (Control, bool) {
-	for _, c := range technicalSafeguards {
+	for _, c := range Controls() {
 		if c.Citation == citation {
 			return c, true
 		}
@@ -204,5 +210,25 @@ var technicalSafeguards = []Control{
 		AWSServices: []string{"AWS Certificate Manager", "Elastic Load Balancing (TLS policies)", "Amazon S3 (aws:SecureTransport)", "VPC endpoints"},
 		Guidance:    "Encrypt ePHI in transit whenever appropriate. Terminate TLS 1.2+ with ACM-managed certificates and enforce encryption in transit (for example, deny non-HTTPS access to S3 with aws:SecureTransport).",
 		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible},
+	},
+}
+
+// administrativeSafeguards holds the parts of 45 CFR 164.308 (Administrative
+// Safeguards) that are verifiable from infrastructure-as-code. Most
+// administrative safeguards are organizational process (risk analysis,
+// workforce training, sanction policies) and stay out of scope, because the
+// tool only reports what it can ground in an observable technical fact. The
+// data backup plan is the exception: RDS automated backups and DynamoDB
+// point-in-time recovery are concrete, checkable backup mechanisms.
+var administrativeSafeguards = []Control{
+	{
+		Citation:    "164.308(a)(7)(ii)(A)",
+		Section:     "164.308",
+		Label:       "Data backup plan",
+		Designation: Required,
+		Topics:      []string{"backup", "backups", "data backup", "contingency", "recovery", "retrievable", "point-in-time", "pitr", "retention", "durability"},
+		AWSServices: []string{"AWS Backup", "Amazon RDS automated backups", "Amazon DynamoDB point-in-time recovery", "Amazon S3 Versioning"},
+		Guidance:    "Establish and maintain retrievable exact copies of ePHI. On AWS, enable automated backups on data stores (RDS BackupRetentionPeriod, DynamoDB point-in-time recovery) and consider centralizing and scheduling them with AWS Backup. Data backup is a Required implementation specification of the contingency-plan standard.",
+		Sources:     []Source{nist80066, awsHipaaCompliance},
 	},
 }

@@ -35,9 +35,14 @@ func TestSearchRanksMostRelevantFirst(t *testing.T) {
 
 func TestSearchByCitationReturnsSection(t *testing.T) {
 	results := newRetriever().Search("164.312")
-	if len(results) != len(catalog.Controls()) {
-		t.Errorf("citation query returned %d controls, want all %d in the section",
-			len(results), len(catalog.Controls()))
+	want := 0
+	for _, c := range catalog.Controls() {
+		if c.Section == "164.312" {
+			want++
+		}
+	}
+	if len(results) != want {
+		t.Errorf("citation query returned %d controls, want all %d in section 164.312", len(results), want)
 	}
 }
 

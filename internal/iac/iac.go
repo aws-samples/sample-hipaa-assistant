@@ -156,6 +156,28 @@ var cloudformationRules = []rule{
 			return "", false
 		},
 	},
+	{
+		resourceType: "AWS::RDS::DBInstance",
+		citation:     "164.308(a)(7)(ii)(A)",
+		remediation:  "Set BackupRetentionPeriod to a non-zero number of days (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
+		check: func(r Resource) (string, bool) {
+			if isZeroNumber(r.Properties["BackupRetentionPeriod"]) {
+				return "RDS instance sets BackupRetentionPeriod=0, disabling automated backups; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::DynamoDB::Table",
+		citation:     "164.308(a)(7)(ii)(A)",
+		remediation:  "Enable point-in-time recovery (PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled: true), and consider AWS Backup, so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
+		check: func(r Resource) (string, bool) {
+			if !cfnPITREnabled(r.Properties) {
+				return "DynamoDB table does not enable point-in-time recovery; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
 }
 
 var terraformRules = []rule{
@@ -203,6 +225,28 @@ var terraformRules = []rule{
 			return "", false
 		},
 	},
+	{
+		resourceType: "aws_db_instance",
+		citation:     "164.308(a)(7)(ii)(A)",
+		remediation:  "Set backup_retention_period to a non-zero number of days (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
+		check: func(r Resource) (string, bool) {
+			if isZeroNumber(r.Properties["backup_retention_period"]) {
+				return "aws_db_instance sets backup_retention_period = 0, disabling automated backups; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_dynamodb_table",
+		citation:     "164.308(a)(7)(ii)(A)",
+		remediation:  "Add a point_in_time_recovery block with enabled = true (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
+		check: func(r Resource) (string, bool) {
+			if !terraformPITREnabled(r.Properties) {
+				return "aws_dynamodb_table does not enable point_in_time_recovery; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
 }
 
 // isTrue treats both a real boolean and the string "true" as true, since IaC
@@ -213,6 +257,50 @@ func isTrue(v any) bool {
 		return t
 	case string:
 		return strings.EqualFold(t, "true")
+	}
+	return false
+}
+
+// isZeroNumber reports whether v is an explicit numeric zero, across the ways
+// IaC parsers represent numbers (CloudFormation scalars arrive as strings;
+// Terraform numbers arrive as float64). An absent value is not zero, so backup
+// rules fire only on an explicit retention of 0, never on omission.
+func isZeroNumber(v any) bool {
+	switch t := v.(type) {
+	case int:
+		return t == 0
+	case int64:
+		return t == 0
+	case float64:
+		return t == 0
+	case string:
+		return strings.TrimSpace(t) == "0"
+	}
+	return false
+}
+
+// cfnPITREnabled reports whether a CloudFormation DynamoDB table turns on
+// point-in-time recovery. DynamoDB PITR defaults to off, so an absent
+// specification counts as not enabled.
+func cfnPITREnabled(properties map[string]any) bool {
+	spec, ok := properties["PointInTimeRecoverySpecification"].(map[string]any)
+	if !ok {
+		return false
+	}
+	return isTrue(spec["PointInTimeRecoveryEnabled"])
+}
+
+// terraformPITREnabled reports whether a Terraform DynamoDB table turns on
+// point-in-time recovery via a point_in_time_recovery block with enabled = true.
+func terraformPITREnabled(properties map[string]any) bool {
+	blocks, ok := properties["point_in_time_recovery"].([]any)
+	if !ok {
+		return false
+	}
+	for _, entry := range blocks {
+		if m, ok := entry.(map[string]any); ok && isTrue(m["enabled"]) {
+			return true
+		}
 	}
 	return false
 }

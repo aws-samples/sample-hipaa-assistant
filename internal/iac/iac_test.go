@@ -205,3 +205,114 @@ func TestIsTrue(t *testing.T) {
 		}
 	}
 }
+
+func TestScanFlagsBackupGapsCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Db":    {"Type": "AWS::RDS::DBInstance", "Properties": {"BackupRetentionPeriod": 0}},
+    "Table": {"Type": "AWS::DynamoDB::Table", "Properties": {}},
+    "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	got := citationsByResource(scanCFN(t, cfn))
+	if !contains(got["Db"], "164.308(a)(7)(ii)(A)") {
+		t.Errorf("Db: expected data-backup finding, got %v", got["Db"])
+	}
+	if !contains(got["Table"], "164.308(a)(7)(ii)(A)") {
+		t.Errorf("Table: expected point-in-time recovery finding, got %v", got["Table"])
+	}
+}
+
+func TestCleanBackupsNoFindingsCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Db":    {"Type": "AWS::RDS::DBInstance", "Properties": {"StorageEncrypted": true, "BackupRetentionPeriod": 7}},
+    "Table": {"Type": "AWS::DynamoDB::Table", "Properties": {"PointInTimeRecoverySpecification": {"PointInTimeRecoveryEnabled": true}}},
+    "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	if f := scanCFN(t, cfn); len(f) != 0 {
+		t.Errorf("expected no findings for backed-up resources, got %v", f)
+	}
+}
+
+// An absent BackupRetentionPeriod must not be flagged (CloudFormation defaults
+// it to enabled); only an explicit 0 is a gap.
+func TestAbsentBackupRetentionNotFlaggedCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Db":    {"Type": "AWS::RDS::DBInstance", "Properties": {"StorageEncrypted": true}},
+    "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	for _, f := range scanCFN(t, cfn) {
+		if f.Citation == "164.308(a)(7)(ii)(A)" {
+			t.Errorf("absent BackupRetentionPeriod should not be flagged, got %+v", f)
+		}
+	}
+}
+
+func TestScanFlagsBackupGapsTerraform(t *testing.T) {
+	const tf = `
+resource "aws_db_instance" "db" {
+  backup_retention_period = 0
+}
+resource "aws_dynamodb_table" "t" {
+  name = "phi"
+}
+resource "aws_cloudtrail" "trail" {
+  name = "main"
+}
+`
+	resources, err := ParseTerraform([]byte(tf))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := citationsByResource(ScanTerraform(resources))
+	if !contains(got["db"], "164.308(a)(7)(ii)(A)") {
+		t.Errorf("db: expected data-backup finding, got %v", got["db"])
+	}
+	if !contains(got["t"], "164.308(a)(7)(ii)(A)") {
+		t.Errorf("t: expected point-in-time recovery finding, got %v", got["t"])
+	}
+}
+
+func TestCleanBackupsNoFindingsTerraform(t *testing.T) {
+	const tf = `
+resource "aws_db_instance" "db" {
+  storage_encrypted       = true
+  backup_retention_period = 7
+}
+resource "aws_dynamodb_table" "t" {
+  name = "phi"
+  point_in_time_recovery {
+    enabled = true
+  }
+}
+resource "aws_cloudtrail" "trail" {
+  name = "main"
+}
+`
+	resources, err := ParseTerraform([]byte(tf))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if f := ScanTerraform(resources); len(f) != 0 {
+		t.Errorf("expected no findings for backed-up resources, got %v", f)
+	}
+}
+
+func TestIsZeroNumber(t *testing.T) {
+	cases := []struct {
+		in   any
+		want bool
+	}{
+		{0, true}, {int64(0), true}, {float64(0), true}, {"0", true}, {" 0 ", true},
+		{7, false}, {float64(7), false}, {"7", false}, {nil, false}, {"", false}, {true, false},
+	}
+	for _, c := range cases {
+		if got := isZeroNumber(c.in); got != c.want {
+			t.Errorf("isZeroNumber(%v) = %v, want %v", c.in, got, c.want)
+		}
+	}
+}

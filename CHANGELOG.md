@@ -12,8 +12,9 @@ which are the things a new version delivers.
 ### Added
 - Live, verbatim eCFR retrieval (`internal/cfr`) with citation, published version date, and source URL;
   results cached by immutable issue date, so the tool is fast and works offline after the first fetch.
-- HIPAA Security Rule control catalog for 45 CFR 164.312 (Technical Safeguards) with AWS service mappings
-  and cited, current sources (NIST SP 800-66 Rev. 2, AWS HIPAA Compliance, AWS HIPAA Eligible Services).
+- HIPAA Security Rule control catalog covering 45 CFR 164.312 (Technical Safeguards) and the data backup
+  plan in 164.308(a)(7)(ii)(A), with AWS service mappings and cited, current sources (NIST SP 800-66 Rev. 2,
+  AWS HIPAA Compliance, AWS HIPAA Eligible Services).
 - Deterministic lexical retriever behind a `Retriever` interface (a seam for a future semantic layer).
 - MCP server (stdio, JSON-RPC 2.0) exposing seven tools: `find_controls`, `get_regulation`, `scan_iac`,
   `review_code`, `review_architecture`, `review_posture`, and `generate_report`. Every tool result carries
@@ -22,6 +23,8 @@ which are the things a new version delivers.
   gathers configuration read-only, for example via the AWS MCP Server, and the same cited rules run over it).
 - Infrastructure-as-code scanning for CloudFormation (JSON and YAML) and Terraform (HCL), with advisory,
   cited findings and concrete remediation, including the Required vs Addressable nuance.
+- Backup/contingency scanning cited to 164.308(a)(7)(ii)(A) (Data backup plan): RDS automated backups
+  (`BackupRetentionPeriod`) and DynamoDB point-in-time recovery, in both CloudFormation and Terraform.
 - Application source review (`internal/code`) for a small set of high-signal patterns: disabled TLS
   verification, weak cryptography, hardcoded credentials, and ePHI written to logs.
 - Architecture review (`internal/arch`): maps assistant-identified diagram components to the applicable
@@ -29,7 +32,8 @@ which are the things a new version delivers.
 - Self-grounding compliance reports in HTML, Markdown, and CSV (`internal/report`); HTML embeds a
   client-side "Download CSV" button.
 - CLI: `hipaa-assistant mcp | scan [--fail-on-findings] | report [--format html|md|csv] [--out] | version`,
-  plus a pre-commit hook and a CI gate driven by `--fail-on-findings`.
+  plus a pre-commit hook and a CI gate driven by `--fail-on-findings`. Each `scan` finding prints a `Verify`
+  link to the eCFR source for its cited section.
 - Release tooling: GoReleaser v2 and a GitHub Actions workflow that publishes binaries with SLSA
   build-provenance attestation; version is reported via ldflags or the embedded Go build info.
 
