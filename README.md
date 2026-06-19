@@ -5,6 +5,10 @@ tied to verbatim Code of Federal Regulations text from the [eCFR API](https://ww
 the citation, published version date, and a source URL you can verify. It runs in your AI assistant — Kiro,
 Amazon Q, or another MCP client — and ships no model, so it costs almost nothing to operate.
 
+It is an assistant for your HIPAA compliance journey — use it to learn your posture and shift checks left,
+and pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
+and AWS Security Hub for continuous, live coverage of deployed resources.
+
 > [!IMPORTANT]
 > This tool provides **cited guidance, not legal advice, and does not guarantee HIPAA compliance.** It never
 > reports a resource as "compliant" and cannot know which resources hold ePHI. Confirm compliance with
@@ -131,8 +135,10 @@ compliance officer.
 Covers the parts of the **HIPAA Security Rule (45 CFR Part 164 Subpart C)** verifiable from AWS
 configuration: the Technical Safeguards (§164.312), the Data backup plan (§164.308(a)(7)(ii)(A)), and the
 business-associate / service-eligibility check (§164.308(b)(1)). It does not cover the rest of HIPAA (the
-Privacy Rule, Breach Notification, or process-based safeguards). Regulation text is fetched live from eCFR,
-so guidance stays current without a release.
+Privacy Rule, Breach Notification, or process-based safeguards). It is a pre-deploy, educational companion,
+not a compliance determination — pair it with the AWS Config HIPAA conformance pack and AWS Security Hub for
+continuous, live coverage. Regulation text is fetched live from eCFR, so guidance stays current without a
+release.
 
 ## Build and test
 

@@ -43,3 +43,12 @@ func TestReviewAuditPresenceChangesGuidance(t *testing.T) {
 		t.Errorf("did not expect the audit reminder when logging is present, got %q", with)
 	}
 }
+
+func TestReviewWordBoundaryAvoidsSubstringFalsePositives(t *testing.T) {
+	// "Republic" contains "public" as a substring but must not be treated as a
+	// public/internet-facing component.
+	notes := reasons(Review([]string{"Republic Bank portal"}))
+	if strings.Contains(notes["164.312(e)(1)"], "Republic") {
+		t.Errorf("substring 'public' in 'Republic' should not flag it as public, got %q", notes["164.312(e)(1)"])
+	}
+}

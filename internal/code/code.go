@@ -31,7 +31,7 @@ type rule struct {
 
 var (
 	tlsVerificationDisabled = regexp.MustCompile(`(?i)(verify\s*=\s*false|insecureskipverify\s*:\s*true|rejectunauthorized\s*:\s*false|curlopt_ssl_verifypeer\s*,\s*(0|false)|NSAllowsArbitraryLoads)`)
-	weakCryptoAlgorithm     = regexp.MustCompile(`(?i)\b(md5|sha-?1|\bdes\b|rc4|ecb)\b`)
+	weakCryptoAlgorithm     = regexp.MustCompile(`(?i)(\b(md5|sha-?1|rc4)\b\s*[.(]|["'](md5|sha-?1|rc4|3?des)["']|[/_]ecb[/_])`)
 	awsAccessKeyLiteral     = regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`)
 	credentialLiteral       = regexp.MustCompile(`(?i)\b(password|passwd|secret|api_?key|token)\b\s*[:=]\s*["'][^"']{6,}["']`)
 	loggingCall             = regexp.MustCompile(`(?i)\b(log|logger|logging|console\.(log|info|debug|warn|error)|print|println|printf|fmt\.print|system\.out)\b`)
@@ -81,7 +81,7 @@ func Review(source []byte) []Finding {
 	var findings []Finding
 	for index, raw := range strings.Split(string(source), "\n") {
 		line := strings.TrimSpace(raw)
-		if line == "" {
+		if line == "" || isComment(line) {
 			continue
 		}
 		for _, r := range rules {
@@ -97,6 +97,19 @@ func Review(source []byte) []Finding {
 		}
 	}
 	return findings
+}
+
+// isComment reports whether a trimmed line is a comment, so prose in comments
+// (for example the word "password" in a doc comment) does not produce a finding.
+// Lines starting with "*" are not treated as comments, to avoid skipping C
+// pointer dereferences.
+func isComment(line string) bool {
+	for _, prefix := range []string{"//", "/*", "#", "--", "<!--"} {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func snippet(line string) string {

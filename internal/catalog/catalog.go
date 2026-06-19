@@ -56,6 +56,14 @@ var (
 		Name: "AWS HIPAA Eligible Services Reference",
 		URL:  "https://aws.amazon.com/compliance/hipaa-eligible-services-reference/",
 	}
+	// awsConfigHipaaPack is AWS's own mapping of HIPAA controls to AWS resource
+	// checks. It lets a reader verify that this tool's control-to-AWS mapping
+	// agrees with AWS guidance, and it is the live, continuous companion to this
+	// tool's pre-deploy scanning.
+	awsConfigHipaaPack = Source{
+		Name: "AWS Config: Operational Best Practices for HIPAA Security",
+		URL:  "https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html",
+	}
 )
 
 // Controls returns the curated catalog. Current scope: the parts of the HIPAA
@@ -98,6 +106,13 @@ const BAAReminder = "Reminder [164.308(b)(1)]: AWS may store, process, or transm
 	"accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; " +
 	"hipaa-assistant cannot verify this for you."
 
+// JourneyNote positions the tool within a broader HIPAA program: it is a
+// pre-deploy, educational companion, not a compliance determination, and pairs
+// with AWS's live, continuous controls.
+var JourneyNote = "An assistant for your HIPAA compliance journey, not a compliance determination. " +
+	"Pair it with the AWS Config HIPAA conformance pack and AWS Security Hub for continuous, live " +
+	"coverage of deployed resources: " + awsConfigHipaaPack.URL
+
 var technicalSafeguards = []Control{
 	{
 		Citation:    "164.312(a)(1)",
@@ -107,7 +122,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"access control", "authorization", "permissions", "least privilege", "rbac"},
 		AWSServices: []string{"AWS IAM", "AWS IAM Identity Center", "Amazon S3 Block Public Access", "VPC security groups"},
 		Guidance:    "Allow access to ePHI only for authorized identities. On AWS, implement least-privilege IAM roles and policies, manage workforce access with IAM Identity Center, and restrict network and resource exposure.",
-		Sources:     []Source{nist80066, awsHipaaCompliance},
+		Sources:     []Source{nist80066, awsHipaaCompliance, awsConfigHipaaPack},
 	},
 	{
 		Citation:    "164.312(a)(2)(i)",
@@ -147,7 +162,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"encryption", "encrypt", "at rest", "data at rest", "storage encryption", "kms"},
 		AWSServices: []string{"AWS KMS", "Amazon S3 default encryption", "Amazon EBS encryption", "Amazon RDS encryption", "Amazon DynamoDB encryption"},
 		Guidance:    "Encrypt ePHI at rest. AWS recommends encrypting ePHI at rest using AWS KMS-managed keys, with default encryption enabled across S3, EBS, RDS/Aurora, and DynamoDB.",
-		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible},
+		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible, awsConfigHipaaPack},
 	},
 	{
 		Citation:    "164.312(b)",
@@ -157,7 +172,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"audit controls", "audit", "logging", "logs", "monitoring", "activity"},
 		AWSServices: []string{"AWS CloudTrail", "Amazon CloudWatch Logs", "AWS Config", "VPC Flow Logs", "Amazon S3 server access logging"},
 		Guidance:    "Record and examine activity in systems that contain ePHI. Enable CloudTrail organization-wide, centralize CloudWatch Logs, track configuration with AWS Config, and retain logs per your policy.",
-		Sources:     []Source{nist80066, awsHipaaCompliance},
+		Sources:     []Source{nist80066, awsHipaaCompliance, awsConfigHipaaPack},
 	},
 	{
 		Citation:    "164.312(c)(1)",
@@ -217,7 +232,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"encryption in transit", "encrypt transit", "tls", "https"},
 		AWSServices: []string{"AWS Certificate Manager", "Elastic Load Balancing (TLS policies)", "Amazon S3 (aws:SecureTransport)", "VPC endpoints"},
 		Guidance:    "Encrypt ePHI in transit whenever appropriate. Terminate TLS 1.2+ with ACM-managed certificates and enforce encryption in transit (for example, deny non-HTTPS access to S3 with aws:SecureTransport).",
-		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible},
+		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible, awsConfigHipaaPack},
 	},
 }
 
@@ -237,7 +252,7 @@ var administrativeSafeguards = []Control{
 		Topics:      []string{"backup", "backups", "data backup", "contingency", "recovery", "retrievable", "point-in-time", "pitr", "retention", "durability"},
 		AWSServices: []string{"AWS Backup", "Amazon RDS automated backups", "Amazon DynamoDB point-in-time recovery", "Amazon S3 Versioning"},
 		Guidance:    "Establish and maintain retrievable exact copies of ePHI. On AWS, enable automated backups on data stores (RDS BackupRetentionPeriod, DynamoDB point-in-time recovery) and consider centralizing and scheduling them with AWS Backup. Data backup is a Required implementation specification of the contingency-plan standard.",
-		Sources:     []Source{nist80066, awsHipaaCompliance},
+		Sources:     []Source{nist80066, awsHipaaCompliance, awsConfigHipaaPack},
 	},
 	{
 		Citation:    "164.308(b)(1)",

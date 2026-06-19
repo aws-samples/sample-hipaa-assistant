@@ -61,3 +61,22 @@ func TestReviewIgnoresPlaceholdersAndCleanCode(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewHardeningReducesFalsePositives(t *testing.T) {
+	// A credential mentioned in a comment must not be flagged.
+	if f := Review([]byte(`// example: password = "supersecretvalue123"`)); len(f) != 0 {
+		t.Errorf("comment line should not be flagged, got %+v", f)
+	}
+	// "description" contains "des" but is not a weak-crypto usage.
+	if f := Review([]byte(`String description = getDescription();`)); len(f) != 0 {
+		t.Errorf("non-crypto 'des' substring should not be flagged, got %+v", f)
+	}
+	// A real weak-crypto call is still flagged (regression guard).
+	if !citations(Review([]byte(`h := md5.New()`)))["164.312(a)(2)(iv)"] {
+		t.Error("expected md5.New() to still be flagged as weak crypto")
+	}
+	// A weak algorithm named in a cipher string is still flagged.
+	if !citations(Review([]byte(`Cipher.getInstance("DES/ECB/PKCS5Padding")`)))["164.312(a)(2)(iv)"] {
+		t.Error("expected a DES/ECB cipher string to be flagged")
+	}
+}

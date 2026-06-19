@@ -81,6 +81,7 @@ func Markdown(ctx context.Context, items []Item, regs Regulations) (string, erro
 	b.WriteString("> " + disclaimer + "\n\n")
 	b.WriteString(generatedLine() + "\n\n")
 	b.WriteString("> " + catalog.BAAReminder + "\n\n")
+	b.WriteString("> " + catalog.JourneyNote + "\n\n")
 	if len(items) == 0 {
 		b.WriteString("No potential issues were reported. This is not a guarantee of compliance.\n")
 		return b.String(), nil
@@ -184,6 +185,7 @@ func HTML(ctx context.Context, items []Item, regs Regulations) (string, error) {
 	b.WriteString(`<p class="disclaimer">` + html.EscapeString(disclaimer) + `</p>`)
 	b.WriteString(`<p class="meta">` + html.EscapeString(generatedLine()) + `</p>`)
 	b.WriteString(`<p class="disclaimer">` + html.EscapeString(catalog.BAAReminder) + `</p>`)
+	b.WriteString(`<p class="disclaimer">` + html.EscapeString(catalog.JourneyNote) + `</p>`)
 	b.WriteString(`<button id="downloadCsv" class="csv">Download CSV</button>`)
 
 	if len(items) == 0 {

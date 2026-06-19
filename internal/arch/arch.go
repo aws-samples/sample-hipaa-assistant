@@ -9,7 +9,10 @@
 // never that the architecture is or is not compliant.
 package arch
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // Note is one applicable control and why it applies to this architecture.
 type Note struct {
@@ -23,21 +26,35 @@ var (
 	publicKeywords = []string{"public", "internet", "internet-facing", "cloudfront",
 		"api gateway", "load balancer", "alb", "nlb", "elb", "ingress"}
 	auditKeywords = []string{"cloudtrail", "cloudwatch", "logging", "logs", "audit", "config"}
+
+	// Word-boundary matchers so a keyword matches a whole token, not a substring
+	// (for example "public" must not match inside "Republic").
+	dataStoreRE = wordRegexp(dataStoreKeywords)
+	publicRE    = wordRegexp(publicKeywords)
+	auditRE     = wordRegexp(auditKeywords)
 )
+
+// wordRegexp builds a case-insensitive, word-boundary alternation over keywords.
+func wordRegexp(keywords []string) *regexp.Regexp {
+	parts := make([]string, len(keywords))
+	for i, k := range keywords {
+		parts[i] = regexp.QuoteMeta(k)
+	}
+	return regexp.MustCompile(`(?i)\b(` + strings.Join(parts, "|") + `)\b`)
+}
 
 // Review returns the applicable Technical Safeguards for the given components.
 func Review(components []string) []Note {
 	var dataStores, public []string
 	hasAudit := false
 	for _, c := range components {
-		lower := strings.ToLower(c)
-		if containsAny(lower, dataStoreKeywords) {
+		if dataStoreRE.MatchString(c) {
 			dataStores = append(dataStores, c)
 		}
-		if containsAny(lower, publicKeywords) {
+		if publicRE.MatchString(c) {
 			public = append(public, c)
 		}
-		if containsAny(lower, auditKeywords) {
+		if auditRE.MatchString(c) {
 			hasAudit = true
 		}
 	}
@@ -70,13 +87,4 @@ func Review(components []string) []Note {
 	notes = append(notes, Note{"164.312(c)(1)",
 		"Protect ePHI from improper alteration or destruction (versioning, backups, immutable storage where appropriate)."})
 	return notes
-}
-
-func containsAny(s string, keywords []string) bool {
-	for _, keyword := range keywords {
-		if strings.Contains(s, keyword) {
-			return true
-		}
-	}
-	return false
 }
