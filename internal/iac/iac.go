@@ -14,14 +14,6 @@ type Resource struct {
 	Properties map[string]any
 }
 
-// Finding is a potential, advisory HIPAA gap tied to a control citation.
-type Finding struct {
-	Resource string
-	Type     string
-	Citation string
-	Issue    string
-}
-
 // Finding is a potential, advisory HIPAA gap tied to a control citation, with a
 // concrete remediation. The remediation is guidance to apply in context, not a
 // guarantee of compliance; the assistant or engineer makes the actual edit.
