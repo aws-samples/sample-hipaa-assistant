@@ -366,6 +366,14 @@ func TestTemplateChecks(t *testing.T) {
 			t.Errorf("AWS::CDK::Metadata must not produce an eligibility finding, got %q on %q", f.Issue, f.Resource)
 		}
 	}
+
+	// OpenSearch Serverless is HIPAA-eligible; its resources must not be flagged.
+	const aoss = `{"Resources":{"Policy":{"Type":"AWS::OpenSearchServerless::AccessPolicy","Properties":{}},"Trail":{"Type":"AWS::CloudTrail::Trail"}}}`
+	for _, f := range scanCFN(t, aoss) {
+		if f.Citation == "164.308(b)(1)" {
+			t.Errorf("OpenSearch Serverless is HIPAA-eligible and must not be flagged, got %q on %q", f.Issue, f.Resource)
+		}
+	}
 }
 
 func TestEligibilityOneFindingPerService(t *testing.T) {

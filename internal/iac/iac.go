@@ -135,7 +135,7 @@ var hipaaEligibleServices = map[string]bool{
 	"ApiGateway": true, "ApiGatewayV2": true, "GlobalAccelerator": true, "CertificateManager": true,
 	// Analytics and ML/GenAI
 	"EMR": true, "Glue": true, "Athena": true, "Kinesis": true, "KinesisFirehose": true,
-	"OpenSearchService": true, "Elasticsearch": true, "MSK": true, "QuickSight": true,
+	"OpenSearchService": true, "OpenSearchServerless": true, "Elasticsearch": true, "MSK": true, "QuickSight": true,
 	"LakeFormation": true, "DataZone": true, "SageMaker": true, "Bedrock": true, "BedrockAgentCore": true,
 	"Comprehend": true, "ComprehendMedical": true, "Textract": true, "Transcribe": true,
 	"Translate": true, "Rekognition": true, "Kendra": true, "Personalize": true, "Polly": true,
