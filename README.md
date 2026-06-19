@@ -15,6 +15,19 @@ source URL you can verify yourself.
 > understand the regulation and find potential issues faster; confirm compliance with qualified counsel and your
 > security and privacy officers.
 
+## Scope and disclaimer
+
+`hipaa-assistant` currently covers the **HIPAA Security Rule, 45 CFR Part 164 Subpart C, focused on the
+Technical Safeguards in §164.312**, the part most directly verifiable from AWS architecture and
+configuration. It does not cover all of HIPAA (for example the Privacy Rule, Breach Notification, or
+administrative and physical safeguards beyond what is technically verifiable).
+
+It provides **cited guidance, not legal advice, and it does not determine or guarantee HIPAA
+compliance.** It never reports a resource as "compliant"; it surfaces potential issues to review, each
+tied to verbatim regulation text you can verify. It cannot know which of your resources actually handle
+ePHI, so a human must judge applicability. Confirm compliance with qualified counsel and your security
+and privacy officers.
+
 ## Why
 
 Healthcare startups move fast and rarely have a compliance specialist on staff, yet they still need to

@@ -1,0 +1,24 @@
+# Third-Party Licenses
+
+HIPAA Assistant (`hipaa-assistant`) is distributed under the MIT-0 License (see [LICENSE](LICENSE)).
+It links the following third-party Go modules at build time. Each remains under its own license,
+listed below. This summary is for convenience; the authoritative license text ships with each module
+and at its source. Exact versions are pinned in `go.mod` / `go.sum`.
+
+| Module | Version | License |
+|---|---|---|
+| github.com/hashicorp/hcl/v2 | v2.24.0 | MPL-2.0 |
+| github.com/zclconf/go-cty | v1.16.3 | MIT |
+| github.com/agext/levenshtein | v1.2.1 | Apache-2.0 |
+| github.com/apparentlymart/go-textseg/v15 | v15.0.0 | MIT |
+| github.com/mitchellh/go-wordwrap | v1.0.1 | MIT |
+| golang.org/x/text | v0.25.0 | BSD-3-Clause |
+| gopkg.in/yaml.v3 | v3.0.1 | MIT |
+
+## Note on MPL-2.0
+
+`github.com/hashicorp/hcl/v2` (used only to parse Terraform HCL) is licensed under the Mozilla Public
+License 2.0, a file-level copyleft license. HIPAA Assistant imports it without modification. If MPL-2.0
+is not acceptable for a particular distribution, Terraform parsing (`internal/iac/terraform.go`) can be
+made an optional build so the default build depends only on permissive (MIT / BSD / Apache-2.0)
+licensed modules; CloudFormation scanning and all other features have no MPL-2.0 dependency.
