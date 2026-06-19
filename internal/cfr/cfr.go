@@ -1,0 +1,183 @@
+// Package cfr retrieves the verbatim text of Code of Federal Regulations
+// sections from the public eCFR API (https://www.ecfr.gov).
+//
+// Credibility is the product: regulation text is always fetched live and
+// verbatim, never hardcoded or paraphrased, and every Section carries the
+// citation, the published version date, and a source URL the reader can use
+// to verify the text independently.
+package cfr
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/xml"
+	"fmt"
+	"html"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	ecfrBaseURL     = "https://www.ecfr.gov"
+	userAgentHeader = "hipaa-agent (HIPAA compliance guidance; +https://gitlab.aws.dev/lralic/hipaa-agent)"
+	publicWelfare   = "45" // CFR Title 45 (Public Welfare) contains the HIPAA rules.
+)
+
+// Section is the verbatim text of one CFR section as published on a date.
+type Section struct {
+	Citation    string
+	Heading     string
+	Paragraphs  []string
+	VersionDate string
+	SourceURL   string
+}
+
+// Client fetches CFR text from eCFR and caches it on disk keyed by
+// (issue date, section). Regulation text for a published date is immutable, so
+// the cache never expires and the tool works offline after the first fetch.
+type Client struct {
+	httpClient  *http.Client
+	cacheDir    string
+	latestIssue string
+}
+
+// NewClient returns a Client that caches under the user cache directory,
+// falling back to the temp directory.
+func NewClient() *Client {
+	cacheRoot, err := os.UserCacheDir()
+	if err != nil {
+		cacheRoot = os.TempDir()
+	}
+	return &Client{
+		httpClient: &http.Client{Timeout: 30 * time.Second},
+		cacheDir:   filepath.Join(cacheRoot, "hipaa-agent", "cfr"),
+	}
+}
+
+// Section returns the verbatim text of a Title 45 section (e.g. "164.312") as
+// published on the latest available issue date.
+func (c *Client) Section(ctx context.Context, section string) (*Section, error) {
+	issueDate, err := c.latestIssueDate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sectionXML, err := c.fetchSectionXML(ctx, issueDate, section)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSection(sectionXML, issueDate, section)
+}
+
+func (c *Client) latestIssueDate(ctx context.Context) (string, error) {
+	if c.latestIssue != "" {
+		return c.latestIssue, nil
+	}
+	titlesJSON, err := c.get(ctx, ecfrBaseURL+"/api/versioner/v1/titles.json")
+	if err != nil {
+		return "", err
+	}
+	var titles struct {
+		Titles []struct {
+			Number          int    `json:"number"`
+			LatestIssueDate string `json:"latest_issue_date"`
+		} `json:"titles"`
+	}
+	if err := json.Unmarshal(titlesJSON, &titles); err != nil {
+		return "", fmt.Errorf("eCFR titles: %w", err)
+	}
+	for _, entry := range titles.Titles {
+		if strconv.Itoa(entry.Number) == publicWelfare && entry.LatestIssueDate != "" {
+			c.latestIssue = entry.LatestIssueDate
+			return c.latestIssue, nil
+		}
+	}
+	return "", fmt.Errorf("eCFR titles: no issue date for title %s", publicWelfare)
+}
+
+func (c *Client) fetchSectionXML(ctx context.Context, issueDate, section string) ([]byte, error) {
+	cachePath := filepath.Join(c.cacheDir, issueDate, section+".xml")
+	if cached, err := os.ReadFile(cachePath); err == nil {
+		return cached, nil
+	}
+	url := fmt.Sprintf("%s/api/versioner/v1/full/%s/title-%s.xml?part=164&section=%s",
+		ecfrBaseURL, issueDate, publicWelfare, section)
+	sectionXML, err := c.get(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err == nil {
+		_ = os.WriteFile(cachePath, sectionXML, 0o644)
+	}
+	return sectionXML, nil
+}
+
+func (c *Client) get(ctx context.Context, url string) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("User-Agent", userAgentHeader)
+	response, err := c.httpClient.Do(request)
+	if err != nil {
+		return nil, fmt.Errorf("eCFR request: %w", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, fmt.Errorf("eCFR read: %w", err)
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("eCFR %s returned %d", url, response.StatusCode)
+	}
+	return body, nil
+}
+
+var (
+	markupTagPattern  = regexp.MustCompile(`<[^>]+>`)
+	whitespacePattern = regexp.MustCompile(`\s+`)
+)
+
+// verbatimText strips inline formatting and normalizes layout whitespace while
+// preserving the exact words of the regulation.
+func verbatimText(raw string) string {
+	stripped := markupTagPattern.ReplaceAllString(raw, "")
+	unescaped := html.UnescapeString(stripped)
+	return strings.TrimSpace(whitespacePattern.ReplaceAllString(unescaped, " "))
+}
+
+// ParseSection turns eCFR section XML (a DIV8 element) into a Section. It is
+// exported so other packages can validate their metadata against the verbatim
+// regulation text using saved fixtures, without a network call.
+func ParseSection(sectionXML []byte, issueDate, section string) (*Section, error) {
+	var parsed struct {
+		Heading    string `xml:"HEAD"`
+		Paragraphs []struct {
+			Inner string `xml:",innerxml"`
+		} `xml:"P"`
+	}
+	if err := xml.Unmarshal(sectionXML, &parsed); err != nil {
+		return nil, fmt.Errorf("eCFR parse %s: %w", section, err)
+	}
+	paragraphs := make([]string, 0, len(parsed.Paragraphs))
+	for _, block := range parsed.Paragraphs {
+		if text := verbatimText(block.Inner); text != "" {
+			paragraphs = append(paragraphs, text)
+		}
+	}
+	if len(paragraphs) == 0 {
+		return nil, fmt.Errorf("eCFR parse %s: no text found", section)
+	}
+	return &Section{
+		Citation:    "45 CFR " + section,
+		Heading:     verbatimText(parsed.Heading),
+		Paragraphs:  paragraphs,
+		VersionDate: issueDate,
+		SourceURL:   fmt.Sprintf("%s/current/title-%s/section-%s", ecfrBaseURL, publicWelfare, section),
+	}, nil
+}
