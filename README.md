@@ -99,7 +99,34 @@ hipaa-agent scan template.json
 
 Each finding is advisory and cited to a control, with concrete remediation and the Required vs
 Addressable nuance. The scanner flags candidates for review; it cannot know which resources hold ePHI,
-and it never reports "compliant." (CloudFormation JSON today; Terraform and YAML are next.)
+and it never reports "compliant." (CloudFormation JSON/YAML and Terraform today.)
+
+## Shift left: pre-commit and CI
+
+Catch a risky change before it ships. The scan accepts files or directories, and `--fail-on-findings`
+makes it exit non-zero so it can gate a commit or a pull request.
+
+Pre-commit (using [pre-commit](https://pre-commit.com)), which passes only the changed files:
+
+```yaml
+# .pre-commit-config.yaml
+repos:
+  - repo: https://gitlab.aws.dev/lralic/hipaa-agent
+    rev: v0.1.0
+    hooks:
+      - id: hipaa-agent
+```
+
+CI gate (example step):
+
+```sh
+go install gitlab.aws.dev/lralic/hipaa-agent/cmd/hipaa-agent@latest
+hipaa-agent scan --fail-on-findings infra/
+```
+
+Exit codes: `0` no issues (or advisory mode, without the flag); `1` potential issues found with
+`--fail-on-findings`; `2` usage or operational error. The gate is opt-in, and findings stay advisory
+and cited.
 
 ## Build and test
 

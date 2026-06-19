@@ -1,0 +1,9 @@
+# Lets other repositories use hipaa-agent as a pre-commit hook (https://pre-commit.com).
+# It scans changed CloudFormation/Terraform files and fails the commit when a
+# potential HIPAA Security Rule issue is found. Findings are advisory and cited.
+- id: hipaa-agent
+  name: hipaa-agent (HIPAA Security Rule scan)
+  description: Scan changed CloudFormation/Terraform for potential HIPAA Security Rule issues.
+  entry: hipaa-agent scan --fail-on-findings
+  language: golang
+  files: \.(tf|json|ya?ml)$

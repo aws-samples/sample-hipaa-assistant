@@ -6,15 +6,16 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"runtime/debug"
 
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/catalog"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/cfr"
-	"gitlab.aws.dev/lralic/hipaa-agent/internal/iac"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/mcp"
 	"gitlab.aws.dev/lralic/hipaa-agent/internal/retrieval"
+	"gitlab.aws.dev/lralic/hipaa-agent/internal/scan"
 )
 
 const disclaimer = "Guidance only. Not legal advice; does not guarantee HIPAA compliance."
@@ -61,7 +62,7 @@ const usage = `hipaa-agent - CFR-grounded HIPAA Security Rule guidance
 
 Usage:
   hipaa-agent mcp                Run the MCP server over stdio (Kiro, Amazon Q, Claude, Cline)
-  hipaa-agent scan <file>        Scan a CloudFormation (JSON/YAML) or Terraform file for potential HIPAA gaps
+  hipaa-agent scan [--fail-on-findings] <file|dir>...   Scan CloudFormation/Terraform for potential HIPAA issues
   hipaa-agent version            Print the version
 
 Guidance only. Not legal advice; does not guarantee HIPAA compliance.
@@ -82,44 +83,54 @@ func main() {
 			os.Exit(1)
 		}
 	case "scan":
-		if len(os.Args) < 3 {
-			fmt.Fprintln(os.Stderr, "usage: hipaa-agent scan <cloudformation.json>")
-			os.Exit(2)
-		}
-		if err := scan(os.Args[2]); err != nil {
-			fmt.Fprintln(os.Stderr, "hipaa-agent:", err)
-			os.Exit(1)
-		}
+		os.Exit(runScan(os.Args[2:]))
 	default:
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(2)
 	}
 }
 
-// scan reads an IaC file (CloudFormation JSON/YAML or Terraform) and prints
-// advisory, cited findings. Findings are advisory, so a clean exit (0) is
-// returned regardless.
-func scan(path string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
+// runScan scans the given files/directories and returns a process exit code:
+// 0 = no issues (or advisory mode), 1 = issues found with --fail-on-findings,
+// 2 = usage or operational error.
+func runScan(args []string) int {
+	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
+	failOnFindings := flags.Bool("fail-on-findings", false,
+		"exit non-zero (1) when potential issues are found; for CI and pre-commit gates")
+	if err := flags.Parse(args); err != nil {
+		return 2
 	}
-	findings, err := iac.ScanIaC(data)
-	if err != nil {
-		return err
+	paths := flags.Args()
+	if len(paths) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: hipaa-agent scan [--fail-on-findings] <file|dir>...")
+		return 2
 	}
+
+	results, err := scan.Paths(paths)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-agent:", err)
+		return 2
+	}
+
 	fmt.Println(disclaimer)
-	if len(findings) == 0 {
-		fmt.Println("\nNo potential HIPAA Security Rule issues found. This is not a guarantee of compliance.")
-		return nil
-	}
-	fmt.Printf("\n%d potential HIPAA Security Rule issue(s):\n", len(findings))
-	for _, f := range findings {
-		fmt.Printf("\n[%s] %s", f.Citation, f.Resource)
-		if f.Type != "" {
-			fmt.Printf(" (%s)", f.Type)
+	total := 0
+	for _, result := range results {
+		for _, f := range result.Findings {
+			total++
+			fmt.Printf("\n%s [%s] %s", result.Path, f.Citation, f.Resource)
+			if f.Type != "" {
+				fmt.Printf(" (%s)", f.Type)
+			}
+			fmt.Printf("\n  Issue: %s\n  Remediation: %s\n", f.Issue, f.Remediation)
 		}
-		fmt.Printf("\n  Issue: %s\n  Remediation: %s\n", f.Issue, f.Remediation)
 	}
-	return nil
+	if total == 0 {
+		fmt.Println("\nNo potential HIPAA Security Rule issues found. This is not a guarantee of compliance.")
+		return 0
+	}
+	fmt.Printf("\n%d potential HIPAA Security Rule issue(s) across %d file(s).\n", total, len(results))
+	if *failOnFindings {
+		return 1
+	}
+	return 0
 }
