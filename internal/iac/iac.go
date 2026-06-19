@@ -98,6 +98,11 @@ func scanWith(resources []Resource, rules []rule, templateChecks ...func([]Resou
 	return findings
 }
 
+// TemplateScope marks a finding that applies to the whole template and is
+// account-level (for example the audit-controls check), not a specific
+// resource. The CLI deduplicates these across a multi-file scan.
+const TemplateScope = "(template)"
+
 // auditTrailCheck flags the absence of any audit trail of the given type, since
 // §164.312(b) requires recording activity on systems that contain ePHI.
 func auditTrailCheck(trailType string) func([]Resource) []Finding {
@@ -108,9 +113,9 @@ func auditTrailCheck(trailType string) func([]Resource) []Finding {
 			}
 		}
 		return []Finding{{
-			Resource:    "(template)",
+			Resource:    TemplateScope,
 			Citation:    "164.312(b)",
-			Issue:       "No " + trailType + " defined; audit controls require recording and examining activity on systems that contain ePHI.",
+			Issue:       "No " + trailType + " is defined; audit controls require recording and examining activity on systems that contain ePHI. CloudTrail is account-level, so it may already be configured outside this template (for example via a landing zone) — confirm one exists.",
 			Remediation: "Configure an audit trail (" + trailType + ", multi-region, with log-file validation) and centralize logs for retention and review.",
 		}}
 	}

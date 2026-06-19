@@ -1,10 +1,14 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
 
 const (
@@ -13,8 +17,55 @@ const (
 	brokenJSON    = `{"Resorces":{"B":{"Type":"AWS::S3::Bucket"}}}`
 )
 
-// silenceStdout redirects os.Stdout to /dev/null for the duration of a test so
-// the CLI's normal output does not clutter `go test` output.
+// captureStdout runs fn with os.Stdout redirected to a pipe and returns what
+// it wrote.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	original := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	os.Stdout = w
+	fn()
+	w.Close()
+	os.Stdout = original
+	data, _ := io.ReadAll(r)
+	return string(data)
+}
+
+// An account-level finding (the audit-controls check) repeated across many
+// scanned files is collapsed to a single "Account-level" entry, not printed
+// once per file.
+func TestPrintScanTextCollapsesAccountLevelFindings(t *testing.T) {
+	audit := iac.Finding{Resource: iac.TemplateScope, Citation: "164.312(b)", Issue: "No AWS::CloudTrail::Trail is defined.", Remediation: "Configure a trail."}
+	results := []scan.Result{
+		{Path: "a.json", Findings: []iac.Finding{
+			{Resource: "Bucket", Type: "AWS::S3::Bucket", Citation: "164.312(a)(2)(iv)", Issue: "unencrypted", Remediation: "encrypt"},
+			audit,
+		}},
+		{Path: "b.json", Findings: []iac.Finding{audit}},
+		{Path: "c.json", Findings: []iac.Finding{audit}},
+	}
+	out := captureStdout(t, func() { printScanText(results, false) })
+
+	if n := strings.Count(out, "No AWS::CloudTrail::Trail is defined."); n != 1 {
+		t.Errorf("account-level audit finding appeared %d times, want 1\n%s", n, out)
+	}
+	if !strings.Contains(out, "Account-level") {
+		t.Errorf("expected an Account-level section\n%s", out)
+	}
+	if !strings.Contains(out, "1 on resources, 1 account-level") {
+		t.Errorf("summary should report 1 resource + 1 account-level finding\n%s", out)
+	}
+}
+
+func TestPrintScanTextCleanReportsNoFindings(t *testing.T) {
+	out := captureStdout(t, func() { printScanText(nil, false) })
+	if !strings.Contains(out, "No potential HIPAA Security Rule issues found") {
+		t.Errorf("expected a clean message, got:\n%s", out)
+	}
+}
 func silenceStdout(t *testing.T) {
 	t.Helper()
 	original := os.Stdout

@@ -13,6 +13,7 @@ import (
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/mcp"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/report"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/retrieval"
@@ -102,12 +103,14 @@ func runScan(args []string) int {
 	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
 	failOnFindings := flags.Bool("fail-on-findings", false,
 		"exit non-zero (1) when potential issues are found; for CI and pre-commit gates")
+	verbose := flags.Bool("verbose", false,
+		"include the full issue, remediation, and verify link for each finding")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant scan [--fail-on-findings] <file|dir>...")
+		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant scan [--fail-on-findings] [--verbose] <file|dir>...")
 		return 2
 	}
 
@@ -117,31 +120,104 @@ func runScan(args []string) int {
 		return 2
 	}
 
-	fmt.Println(disclaimer)
-	total := 0
-	for _, result := range results {
-		for _, f := range result.Findings {
-			total++
-			fmt.Printf("\n%s [%s] %s", result.Path, f.Citation, f.Resource)
-			if f.Type != "" {
-				fmt.Printf(" (%s)", f.Type)
-			}
-			fmt.Printf("\n  Issue: %s\n  Remediation: %s\n", f.Issue, f.Remediation)
-			if _, ok := catalog.ByCitation(f.Citation); ok {
-				fmt.Printf("  Verify: %s\n", cfr.CitationSourceURL(f.Citation))
-			}
-		}
-	}
-	if total == 0 {
-		fmt.Println("\nNo potential HIPAA Security Rule issues found. This is not a guarantee of compliance.")
-	} else {
-		fmt.Printf("\n%d potential HIPAA Security Rule issue(s) across %d file(s).\n", total, len(results))
-	}
-	fmt.Println("\n" + catalog.BAAReminder)
-	if total > 0 && *failOnFindings {
+	hasFindings := printScanText(results, *verbose)
+	if hasFindings && *failOnFindings {
 		return 1
 	}
 	return 0
+}
+
+// printScanText renders scan results: a summary line, resource-level findings
+// grouped by file, then account-level findings (for example audit controls)
+// collapsed to one entry each. Returns whether any findings were present.
+func printScanText(results []scan.Result, verbose bool) bool {
+	fmt.Println(disclaimer)
+
+	type fileGroup struct {
+		path     string
+		findings []iac.Finding
+	}
+	var files []fileGroup
+	var account []iac.Finding
+	accountSeen := map[string]bool{}
+	resourceCount, accountCount := 0, 0
+
+	for _, r := range results {
+		var resourceLevel []iac.Finding
+		for _, f := range r.Findings {
+			if f.Resource == iac.TemplateScope {
+				if key := f.Citation + "|" + f.Issue; !accountSeen[key] {
+					accountSeen[key] = true
+					account = append(account, f)
+					accountCount++
+				}
+				continue
+			}
+			resourceLevel = append(resourceLevel, f)
+			resourceCount++
+		}
+		if len(resourceLevel) > 0 {
+			files = append(files, fileGroup{r.Path, resourceLevel})
+		}
+	}
+
+	if resourceCount+accountCount == 0 {
+		fmt.Println("\nNo potential HIPAA Security Rule issues found. This is not a guarantee of compliance.")
+		fmt.Println("\n" + catalog.BAAReminder)
+		return false
+	}
+
+	fmt.Printf("\n%d potential issue(s) across %d file(s): %d on resources, %d account-level.\n",
+		resourceCount+accountCount, len(results), resourceCount, accountCount)
+	if !verbose {
+		fmt.Println("Re-run with --verbose for remediation and the citation link, or `report` for a full document.")
+	}
+
+	for _, g := range files {
+		fmt.Printf("\n%s\n", g.path)
+		for _, f := range g.findings {
+			printFinding(f, verbose)
+		}
+	}
+	if len(account) > 0 {
+		fmt.Printf("\nAccount-level\n")
+		for _, f := range account {
+			printFinding(f, verbose)
+		}
+	}
+
+	fmt.Println("\n" + catalog.BAAReminder)
+	return true
+}
+
+// printFinding prints one finding: a compact single line by default, or the
+// full issue/remediation/verify block with --verbose. Account-level findings
+// (template scope) are printed without a resource label.
+func printFinding(f iac.Finding, verbose bool) {
+	label := f.Resource
+	if f.Resource == iac.TemplateScope {
+		label = ""
+	} else if f.Type != "" {
+		label = f.Resource + " (" + f.Type + ")"
+	}
+
+	if !verbose {
+		if label == "" {
+			fmt.Printf("  [%s] %s\n", f.Citation, f.Issue)
+		} else {
+			fmt.Printf("  [%s] %s — %s\n", f.Citation, label, f.Issue)
+		}
+		return
+	}
+
+	if label == "" {
+		fmt.Printf("  [%s]\n    Issue: %s\n    Remediation: %s\n", f.Citation, f.Issue, f.Remediation)
+	} else {
+		fmt.Printf("  [%s] %s\n    Issue: %s\n    Remediation: %s\n", f.Citation, label, f.Issue, f.Remediation)
+	}
+	if _, ok := catalog.ByCitation(f.Citation); ok {
+		fmt.Printf("    Verify: %s\n", cfr.CitationSourceURL(f.Citation))
+	}
 }
 
 // runReport scans the given paths and writes a compliance report in the chosen
