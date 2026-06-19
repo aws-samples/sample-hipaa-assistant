@@ -5,8 +5,7 @@ tied to verbatim Code of Federal Regulations text from the [eCFR API](https://ww
 the citation, published version date, and a source URL you can verify. It runs in your AI assistant — Kiro,
 or another MCP client such as Claude — and ships no model, so it costs almost nothing to operate.
 
-It is an assistant for your HIPAA compliance journey — use it to learn your posture and shift checks left,
-and pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
+Use it to learn your posture and shift checks left; pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
 and AWS Security Hub for continuous, live coverage of deployed resources.
 
 > [!IMPORTANT]
@@ -107,9 +106,9 @@ it handles patient data?"* Every answer carries the citation, version date, and 
 
 ## What it checks
 
-Findings are advisory and cited to a control, with concrete remediation; the scanner flags candidates for
-review and never reports "compliant." Both CloudFormation (JSON/YAML) and Terraform are supported, and a
-rule is added only where the state is observable in the template.
+Findings are advisory and cited to a control, with concrete remediation — candidates for review, never a
+"compliant" verdict. CloudFormation (JSON/YAML) and Terraform are supported; a rule exists only where the
+state is observable in the template.
 
 - **Encryption at rest** (§164.312(a)(2)(iv)) — S3, RDS, EBS, DynamoDB, Aurora, Neptune, MemoryDB,
   OpenSearch, SageMaker, Bedrock/AgentCore, Kendra, and the HCLS ePHI stores HealthLake (FHIR),
@@ -152,14 +151,13 @@ compliance officer.
 
 ## Scope
 
-Covers the parts of the **HIPAA Security Rule (45 CFR Part 164 Subpart C)** verifiable from AWS
-configuration: the Technical Safeguards (§164.312), the Contingency plan (§164.308(a)(7) — the Data backup
-plan is scanned in IaC; disaster recovery, emergency mode, testing, and criticality analysis are surfaced as
-cited guidance), and the business-associate / service-eligibility check (§164.308(b)(1)). It does not cover
-the rest of HIPAA (the Privacy Rule, Breach Notification, or process-based safeguards). It is a pre-deploy,
-educational companion, not a compliance determination — pair it with the AWS Config HIPAA conformance pack
-and AWS Security Hub for continuous, live coverage. Regulation text is fetched live from eCFR, so guidance
-stays current without a release.
+The **HIPAA Security Rule (45 CFR Part 164 Subpart C)**, limited to what is verifiable from AWS configuration.
+
+- **In scope:** Technical Safeguards (§164.312); the §164.308(a)(7) contingency plan (data backup scanned in IaC, the rest as cited guidance); business-associate / service-eligibility (§164.308(b)(1)).
+- **Out of scope:** the Privacy Rule, Breach Notification, and process-based safeguards.
+
+Pre-deploy and educational, not a compliance determination. Pair it with the AWS Config HIPAA conformance
+pack and Security Hub for live coverage. Regulation text is fetched live from eCFR, so it stays current.
 
 ## Build and test
 
