@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <!--
   hipaa-agent architecture. Self-contained, no dependencies. Open in any browser.
-  Keep this current as resources are added. Status colors: built / in progress / planned.
+  A boxes-and-arrows diagram: authoritative sources -> grounded core -> surfaces -> people.
+  Keep current as components change.
 -->
 <html lang="en">
 <head>
@@ -9,140 +10,119 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>hipaa-agent architecture</title>
 <style>
-  :root {
-    --ink: #1a2b3c; --muted: #5b6b7b; --line: #c8d2dc; --bg: #f7f9fb;
-    --built: #1f7a4d; --built-bg: #e6f4ec;
-    --progress: #9a6700; --progress-bg: #fbf3df;
-    --planned: #5b6b7b; --planned-bg: #eef2f6;
-    --accent: #2156a5;
-  }
-  * { box-sizing: border-box; }
   body {
-    margin: 0; padding: 32px; background: var(--bg); color: var(--ink);
+    margin: 0; padding: 28px; background: #fff; color: #1c2733;
     font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 24px; }
-  .flow { display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap; }
-  .col { flex: 1 1 220px; min-width: 220px; }
-  .col h2 {
-    font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
-    color: var(--muted); margin: 0 0 10px; font-weight: 600;
-  }
-  .node {
-    background: #fff; border: 1px solid var(--line); border-radius: 8px;
-    padding: 12px 14px; margin-bottom: 10px;
-  }
-  .node .title { font-weight: 600; }
-  .node .desc { color: var(--muted); font-size: 13px; margin-top: 3px; }
-  .tag {
-    display: inline-block; font-size: 11px; font-weight: 600; border-radius: 4px;
-    padding: 1px 7px; margin-bottom: 6px;
-  }
-  .built    { color: var(--built);    background: var(--built-bg); }
-  .progress { color: var(--progress); background: var(--progress-bg); }
-  .planned  { color: var(--planned);  background: var(--planned-bg); }
-  .arrow { text-align: center; color: var(--line); font-size: 20px; align-self: center; }
-  .principle {
-    margin-top: 28px; padding: 14px 16px; border-left: 3px solid var(--accent);
-    background: #fff; border-radius: 0 8px 8px 0; color: var(--muted); font-size: 14px;
-  }
-  .principle b { color: var(--ink); }
-  .legend { margin-top: 20px; font-size: 13px; color: var(--muted); }
-  .legend .tag { margin: 0 4px; }
-  code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  h1 { font-size: 21px; margin: 0 0 2px; }
+  .sub { color: #5b6b7b; margin: 0 0 18px; font-size: 14px; }
+  svg { width: 100%; height: auto; max-width: 1140px; }
+  .zl { fill: #5b6b7b; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+  .box { fill: #fff; stroke: #c8d2dc; stroke-width: 1.5; }
+  .zone { fill: #f5f8fb; stroke: #e1e8ef; stroke-width: 1.5; }
+  .core { fill: #f7faf8; stroke: #bcd4c6; stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .planned { stroke: #b9c2cc; stroke-dasharray: 5 4; }
+  .t { fill: #1c2733; font-size: 13px; font-weight: 600; text-anchor: middle; }
+  .s { fill: #5b6b7b; font-size: 11px; text-anchor: middle; }
+  .corelabel { fill: #1f7a4d; font-size: 12px; font-weight: 600; }
+  .edge { stroke: #8b97a3; stroke-width: 1.6; fill: none; }
+  .lbl { fill: #7a8794; font-size: 10.5px; font-style: italic; text-anchor: middle; }
+  .principle { margin-top: 16px; padding: 12px 16px; border-left: 3px solid #2156a5;
+    background: #f7f9fb; border-radius: 0 6px 6px 0; color: #5b6b7b; font-size: 14px; max-width: 1100px; }
+  .principle b { color: #1c2733; }
+  .legend { margin-top: 12px; color: #7a8794; font-size: 12px; }
+  .legend span { display: inline-block; width: 11px; height: 11px; border-radius: 2px;
+    vertical-align: middle; margin: 0 4px 0 14px; }
 </style>
 </head>
 <body>
   <h1>hipaa-agent &mdash; architecture</h1>
-  <p class="sub">CFR-grounded HIPAA compliance guidance for AWS HCLS startups. Cited, never a guarantee.</p>
+  <p class="sub">Authoritative sources &rarr; grounded core &rarr; surfaces &rarr; people. Cited, never a guarantee.</p>
 
-  <div class="flow">
-    <div class="col">
-      <h2>Authoritative sources</h2>
-      <div class="node">
-        <span class="tag built">built</span>
-        <div class="title">eCFR API (live)</div>
-        <div class="desc">45 CFR Part 164 verbatim text, latest issue date, cached by immutable date.</div>
-      </div>
-      <div class="node">
-        <span class="tag planned">planned</span>
-        <div class="title">Interpretation corpus</div>
-        <div class="desc">NIST SP 800-66r2, HHS OCR, AWS HIPAA guidance. Honestly attributed.</div>
-      </div>
-    </div>
+  <svg viewBox="0 0 1140 340" role="img" aria-label="hipaa-agent architecture diagram">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#8b97a3"/>
+      </marker>
+    </defs>
 
-    <div class="arrow">&rarr;</div>
+    <!-- zone labels -->
+    <text class="zl" x="120" y="20" text-anchor="middle">Authoritative sources</text>
+    <text class="zl" x="825" y="20" text-anchor="middle">Surfaces</text>
+    <text class="zl" x="1030" y="20" text-anchor="middle">People</text>
 
-    <div class="col">
-      <h2>Grounded core (Go)</h2>
-      <div class="node">
-        <span class="tag built">built</span>
-        <div class="title">cfr</div>
-        <div class="desc">Fetch + parse verbatim sections; citation, version date, source URL on every result.</div>
-      </div>
-      <div class="node">
-        <span class="tag built">built</span>
-        <div class="title">control catalog</div>
-        <div class="desc">Each Security Rule standard/spec &rarr; Required|Addressable &rarr; AWS mapping &rarr; cited interpretation.</div>
-      </div>
-      <div class="node">
-        <span class="tag built">built</span>
-        <div class="title">Retriever (interface)</div>
-        <div class="desc">Deterministic, citation-exact lookup. Seam for an optional future semantic layer.</div>
-      </div>
-    </div>
+    <!-- sources -->
+    <rect class="box" x="30" y="40" width="180" height="58" rx="8"/>
+    <text class="t" x="120" y="64">eCFR API (live)</text>
+    <text class="s" x="120" y="82">45 CFR Part 164 &middot; verbatim</text>
+    <rect class="box planned" x="30" y="132" width="180" height="58" rx="8"/>
+    <text class="t" x="120" y="156">Interpretation corpus</text>
+    <text class="s" x="120" y="174">NIST 800-66r2 &middot; OCR &middot; AWS</text>
 
-    <div class="arrow">&rarr;</div>
+    <!-- grounded core container -->
+    <rect class="core" x="258" y="34" width="448" height="252" rx="10"/>
+    <text class="corelabel" x="272" y="54">hipaa-agent &middot; grounded core (Go)</text>
 
-    <div class="col">
-      <h2>Surfaces</h2>
-      <div class="node">
-        <span class="tag built">built</span>
-        <div class="title">MCP server</div>
-        <div class="desc">Cited guidance and review tools (find_controls, get_regulation, scan_iac, review_code, review_architecture) inside the user's own assistant; no bundled LLM.</div>
-      </div>
-      <div class="node">
-        <span class="tag progress">in progress</span>
-        <div class="title">Shift-left checks</div>
-        <div class="desc">IaC scan (scan_iac + CLI, CloudFormation + Terraform) and code review (review_code), cited with remediation; pre-commit hook and CI gate via --fail-on-findings.</div>
-      </div>
-      <div class="node">
-        <span class="tag built">built</span>
-        <div class="title">Report + CLI</div>
-        <div class="desc">Self-grounding cited report in HTML (with Download CSV), Markdown, and CSV; CLI + generate_report tool.</div>
-      </div>
-    </div>
+    <rect class="box" x="274" y="68" width="132" height="56" rx="7"/>
+    <text class="t" x="340" y="92">cfr</text>
+    <text class="s" x="340" y="109">verbatim CFR retrieval</text>
+    <rect class="box" x="420" y="68" width="134" height="56" rx="7"/>
+    <text class="t" x="487" y="92">control catalog</text>
+    <text class="s" x="487" y="109">control &rarr; AWS mapping</text>
+    <rect class="box" x="568" y="68" width="122" height="56" rx="7"/>
+    <text class="t" x="629" y="92">retriever</text>
+    <text class="s" x="629" y="109">deterministic</text>
 
-    <div class="arrow">&rarr;</div>
+    <rect class="box" x="274" y="170" width="416" height="96" rx="7"/>
+    <text class="t" x="482" y="194">analysis &amp; report</text>
+    <text class="s" x="482" y="216">scan_iac &middot; review_code &middot; review_architecture</text>
+    <text class="s" x="482" y="234">find_controls &middot; get_regulation</text>
+    <text class="s" x="482" y="252">generate_report (HTML / MD / CSV)</text>
+    <path class="edge" d="M482,124 L482,170" marker-end="url(#arr)"/>
 
-    <div class="col">
-      <h2>People</h2>
-      <div class="node">
-        <div class="title">Developer</div>
-        <div class="desc">MCP server in their AI assistant, in-workflow.</div>
-      </div>
-      <div class="node">
-        <div class="title">AWS Solutions Architect</div>
-        <div class="desc">Same MCP server in Kiro while advising the customer.</div>
-      </div>
-      <div class="node">
-        <div class="title">Compliance officer</div>
-        <div class="desc">Reads the self-grounding report; can paste it into any LLM to ask questions.</div>
-      </div>
-    </div>
-  </div>
+    <!-- surfaces -->
+    <rect class="box" x="750" y="64" width="150" height="60" rx="8"/>
+    <text class="t" x="825" y="89">MCP server</text>
+    <text class="s" x="825" y="107">stdio &middot; BYO assistant</text>
+    <rect class="box" x="750" y="170" width="150" height="60" rx="8"/>
+    <text class="t" x="825" y="195">CLI + hooks</text>
+    <text class="s" x="825" y="213">scan &middot; report &middot; CI gate</text>
+
+    <!-- people -->
+    <rect class="box" x="950" y="58" width="160" height="46" rx="8"/>
+    <text class="t" x="1030" y="85">Developer</text>
+    <rect class="box" x="950" y="116" width="160" height="46" rx="8"/>
+    <text class="t" x="1030" y="143">AWS Solutions Architect</text>
+    <rect class="box" x="950" y="188" width="160" height="58" rx="8"/>
+    <text class="t" x="1030" y="212">Compliance officer</text>
+    <text class="s" x="1030" y="230">reads the report</text>
+
+    <!-- edges: sources -> core -->
+    <path class="edge" d="M210,69 L258,96" marker-end="url(#arr)"/>
+    <path class="edge" d="M210,161 L258,150" marker-end="url(#arr)"/>
+    <text class="lbl" x="232" y="100">verbatim, cited</text>
+
+    <!-- core -> surfaces -->
+    <path class="edge" d="M706,120 L750,98" marker-end="url(#arr)"/>
+    <path class="edge" d="M706,210 L750,200" marker-end="url(#arr)"/>
+
+    <!-- surfaces -> people -->
+    <path class="edge" d="M900,88 L950,82" marker-end="url(#arr)"/>
+    <path class="edge" d="M900,104 L950,135" marker-end="url(#arr)"/>
+    <path class="edge" d="M900,205 L950,214" marker-end="url(#arr)"/>
+    <text class="lbl" x="925" y="200">report</text>
+
+    <text class="lbl" x="825" y="270">Your assistant does the reasoning; hipaa-agent supplies cited grounding.</text>
+  </svg>
 
   <div class="principle">
     <b>Principle:</b> the user's assistant is the reasoning layer; this system supplies deterministic,
-    citation-exact grounding. Every claim ties to verbatim CFR (<code>cfr</code>) plus attributed
-    interpretation. The tool gives cited guidance and <b>never asserts compliance</b>.
+    citation-exact grounding. Every claim ties to verbatim CFR plus attributed interpretation, and the
+    tool gives cited guidance, it <b>never asserts compliance</b>.
   </div>
-
   <div class="legend">
-    <span class="tag built">built</span> shipped &amp; tested
-    <span class="tag progress">next</span> in progress / immediately next
-    <span class="tag planned">planned</span> later iteration
+    <span style="background:#fff;border:1.5px solid #c8d2dc"></span> built
+    <span style="background:#fff;border:1.5px dashed #b9c2cc"></span> planned (interpretation corpus, live posture)
   </div>
 </body>
 </html>
