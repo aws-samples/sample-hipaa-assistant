@@ -55,7 +55,7 @@ Early and built in iterations; each iteration ships something usable.
 |---|---|---|
 | 1 | Grounded core + guidance: live eCFR retrieval, control catalog, MCP server | core usable |
 | 2 | Shift-left change analysis: diff-aware checks (MCP tool, pre-commit, CI gate) | usable (IaC, code, architecture, gate) |
-| 3 | Existing-state posture + self-grounding compliance report | planned |
+| 3 | Existing-state posture + self-grounding compliance report | report usable; live posture planned |
 | 4 | Polish and reach: broader scope, optional web view, hardened packaging | planned |
 
 **Current regulation scope:** the HIPAA Security Rule, 45 CFR Part 164 Subpart C (§164.302–164.318),
@@ -144,6 +144,21 @@ hipaa-agent scan --fail-on-findings infra/
 Exit codes: `0` no issues (or advisory mode, without the flag); `1` potential issues found with
 `--fail-on-findings`; `2` usage or operational error. The gate is opt-in, and findings stay advisory
 and cited.
+
+## Generate a compliance report
+
+Produce a portable, self-grounding report for a compliance officer. It carries the findings,
+remediation, and the verbatim CFR text inline, so it can be read directly or pasted into any LLM
+without losing the grounding.
+
+```sh
+hipaa-agent report --format html --out report.html infra/   # also: --format md | csv
+```
+
+HTML is a minimal, reading-oriented page with a built-in Download CSV button; Markdown is convenient
+for pull requests and documents; CSV is a findings table for spreadsheets. In an assistant, the
+`generate_report` tool returns the Markdown version. The report is guidance, not a determination of
+compliance.
 
 ## Build and test
 
