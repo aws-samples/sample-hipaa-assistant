@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 360" width="1140" height="360" role="img" aria-label="hipaa-assistant architecture: authoritative sources to grounded core to surfaces to people">
+  <title>HIPAA Assistant architecture</title>
+  <style>
+    text { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .zl { fill: #5b6b7b; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+    .box { fill: #fff; stroke: #c8d2dc; stroke-width: 1.5; }
+    .core { fill: #f7faf8; stroke: #bcd4c6; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .planned { stroke: #b9c2cc; stroke-dasharray: 5 4; }
+    .t { fill: #1c2733; font-size: 13px; font-weight: 600; text-anchor: middle; }
+    .s { fill: #5b6b7b; font-size: 11px; text-anchor: middle; }
+    .corelabel { fill: #1f7a4d; font-size: 12px; font-weight: 600; }
+    .edge { stroke: #8b97a3; stroke-width: 1.6; fill: none; }
+    .lbl { fill: #7a8794; font-size: 10.5px; font-style: italic; text-anchor: middle; }
+    .title { fill: #1c2733; font-size: 16px; font-weight: 600; }
+    .sub { fill: #5b6b7b; font-size: 12px; }
+  </style>
+
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b97a3"/>
+    </marker>
+  </defs>
+
+  <!-- background so it reads on light and dark themes -->
+  <rect x="0" y="0" width="1140" height="360" fill="#ffffff"/>
+
+  <text class="title" x="20" y="28">HIPAA Assistant — architecture</text>
+  <text class="sub" x="20" y="46">Authoritative sources → grounded core → surfaces → people. Cited, never a guarantee.</text>
+
+  <g transform="translate(0,20)">
+    <!-- zone labels -->
+    <text class="zl" x="120" y="20" text-anchor="middle">Authoritative sources</text>
+    <text class="zl" x="825" y="20" text-anchor="middle">Surfaces</text>
+    <text class="zl" x="1030" y="20" text-anchor="middle">People</text>
+
+    <!-- sources -->
+    <rect class="box" x="30" y="40" width="180" height="58" rx="8"/>
+    <text class="t" x="120" y="64">eCFR API (live)</text>
+    <text class="s" x="120" y="82">45 CFR Part 164 · verbatim</text>
+    <rect class="box planned" x="30" y="132" width="180" height="58" rx="8"/>
+    <text class="t" x="120" y="156">Interpretation corpus</text>
+    <text class="s" x="120" y="174">NIST 800-66r2 · OCR · AWS</text>
+
+    <!-- grounded core container -->
+    <rect class="core" x="258" y="34" width="448" height="252" rx="10"/>
+    <text class="corelabel" x="272" y="54">hipaa-assistant · grounded core (Go)</text>
+
+    <rect class="box" x="274" y="68" width="132" height="56" rx="7"/>
+    <text class="t" x="340" y="92">cfr</text>
+    <text class="s" x="340" y="109">verbatim CFR retrieval</text>
+    <rect class="box" x="420" y="68" width="134" height="56" rx="7"/>
+    <text class="t" x="487" y="92">control catalog</text>
+    <text class="s" x="487" y="109">control → AWS mapping</text>
+    <rect class="box" x="568" y="68" width="122" height="56" rx="7"/>
+    <text class="t" x="629" y="92">retriever</text>
+    <text class="s" x="629" y="109">deterministic</text>
+
+    <rect class="box" x="274" y="170" width="416" height="96" rx="7"/>
+    <text class="t" x="482" y="194">analysis &amp; report</text>
+    <text class="s" x="482" y="216">find_controls · get_regulation · scan_iac</text>
+    <text class="s" x="482" y="234">review_code · review_architecture · review_posture</text>
+    <text class="s" x="482" y="252">generate_report (HTML / MD / CSV)</text>
+    <path class="edge" d="M482,124 L482,170" marker-end="url(#arr)"/>
+
+    <!-- surfaces -->
+    <rect class="box" x="750" y="64" width="150" height="60" rx="8"/>
+    <text class="t" x="825" y="89">MCP server</text>
+    <text class="s" x="825" y="107">stdio · BYO assistant</text>
+    <rect class="box" x="750" y="170" width="150" height="60" rx="8"/>
+    <text class="t" x="825" y="195">CLI + hooks</text>
+    <text class="s" x="825" y="213">scan · report · CI gate</text>
+
+    <!-- people -->
+    <rect class="box" x="950" y="58" width="160" height="46" rx="8"/>
+    <text class="t" x="1030" y="85">Developer</text>
+    <rect class="box" x="950" y="116" width="160" height="46" rx="8"/>
+    <text class="t" x="1030" y="143">AWS Solutions Architect</text>
+    <rect class="box" x="950" y="188" width="160" height="58" rx="8"/>
+    <text class="t" x="1030" y="212">Compliance officer</text>
+    <text class="s" x="1030" y="230">reads the report</text>
+
+    <!-- edges: sources -> core -->
+    <path class="edge" d="M210,69 L258,96" marker-end="url(#arr)"/>
+    <path class="edge" d="M210,161 L258,150" marker-end="url(#arr)"/>
+    <text class="lbl" x="232" y="100">verbatim, cited</text>
+
+    <!-- core -> surfaces -->
+    <path class="edge" d="M706,120 L750,98" marker-end="url(#arr)"/>
+    <path class="edge" d="M706,210 L750,200" marker-end="url(#arr)"/>
+
+    <!-- surfaces -> people -->
+    <path class="edge" d="M900,88 L950,82" marker-end="url(#arr)"/>
+    <path class="edge" d="M900,104 L950,135" marker-end="url(#arr)"/>
+    <path class="edge" d="M900,205 L950,214" marker-end="url(#arr)"/>
+    <text class="lbl" x="925" y="200">report</text>
+
+    <text class="lbl" x="825" y="270">Your assistant does the reasoning; hipaa-assistant supplies cited grounding.</text>
+  </g>
+</svg>
