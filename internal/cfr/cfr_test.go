@@ -89,6 +89,20 @@ func TestIssueDateCache(t *testing.T) {
 	}
 }
 
+func TestCitationSourceURL(t *testing.T) {
+	cases := map[string]string{
+		"164.312(b)":           "https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)",
+		"164.312(a)(2)(iv)":    "https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)",
+		"164.308(a)(7)(ii)(A)": "https://www.ecfr.gov/current/title-45/section-164.308#p-164.308(a)(7)(ii)(A)",
+		"164.312":              "https://www.ecfr.gov/current/title-45/section-164.312", // section-only: no anchor
+	}
+	for citation, want := range cases {
+		if got := CitationSourceURL(citation); got != want {
+			t.Errorf("CitationSourceURL(%q) = %q, want %q", citation, got, want)
+		}
+	}
+}
+
 func TestPartOf(t *testing.T) {
 	cases := []struct{ section, want string }{
 		{"164.312", "164"},

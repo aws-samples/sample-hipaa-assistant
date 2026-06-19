@@ -238,6 +238,22 @@ func SectionSourceURL(section string) string {
 	return fmt.Sprintf("%s/current/title-%s/section-%s", ecfrBaseURL, publicWelfare, section)
 }
 
+// CitationSourceURL returns the eCFR URL for a citation, deep-linking to the
+// paragraph when the citation includes one (for example "164.312(b)" ->
+// ".../section-164.312#p-164.312(b)"). eCFR uses "#p-<citation>" anchors for
+// paragraphs. A section-only citation returns the plain section URL.
+func CitationSourceURL(citation string) string {
+	section := citation
+	if i := strings.Index(citation, "("); i >= 0 {
+		section = citation[:i]
+	}
+	url := SectionSourceURL(section)
+	if section != citation {
+		url += "#p-" + citation
+	}
+	return url
+}
+
 // ParseSection turns eCFR section XML (a DIV8 element) into a Section. It is
 // exported so other packages can validate their metadata against the verbatim
 // regulation text using saved fixtures, without a network call.
