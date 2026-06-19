@@ -64,6 +64,10 @@ path** and reload the assistant after editing the config.
 }
 ```
 
+`command` must be a local executable (the assistant runs it over stdio), not a URL. Either build it as
+above, or `go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest` and point
+`command` at the installed binary (e.g. `$(go env GOPATH)/bin/hipaa-assistant`).
+
 Then ask in plain language, for example *"What does HIPAA require for encrypting patient data at rest on
 AWS?"* Every answer carries the citation, version date, and source URL.
 
