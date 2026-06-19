@@ -31,7 +31,7 @@ Breach Report found healthcare the costliest industry for breaches for the fourt
 at a $7.42 million average across organizations of all sizes (an industry indicator, not a
 startup-specific figure).
 
-Underneath all of this sits an interpretation gap. The Security Rule is written in deliberately flexible
+Underneath all of this is an interpretation challenge. The Security Rule is written in deliberately flexible
 language: implementation specifications are labeled "Required" or "Addressable," and controls must be
 "reasonable and appropriate" for the organization. Translating that into a specific AWS architecture and
 configuration is exactly the expertise a small team lacks.

@@ -12,7 +12,7 @@ source URL you can verify yourself.
 > [!IMPORTANT]
 > This tool provides **cited guidance, not legal advice, and it does not guarantee HIPAA compliance.**
 > HIPAA compliance depends on your full environment, policies, and a formal risk analysis. Use this to
-> understand the regulation and find gaps faster; confirm compliance with qualified counsel and your
+> understand the regulation and find potential issues faster; confirm compliance with qualified counsel and your
 > security and privacy officers.
 
 ## Why
