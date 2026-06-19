@@ -24,14 +24,18 @@ and AWS Security Hub for continuous, live coverage of deployed resources.
 
 ## Quick start
 
-Install with Go 1.26+ (make sure `$(go env GOPATH)/bin` is on your `PATH`):
+### Install
+
+With Go 1.26+ (make sure `$(go env GOPATH)/bin` is on your `PATH`):
 
 ```sh
 go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
 ```
 
-Scan a file or directory of CloudFormation or Terraform. `scan` runs offline, needs no AWS credentials,
-reads `.tf`/`.json`/`.yaml`/`.yml`, and ignores the rest — so you can point it at a whole repo.
+### Scan
+
+Point it at a file or directory of CloudFormation or Terraform. `scan` runs offline, needs no AWS
+credentials, reads `.tf`/`.json`/`.yaml`/`.yml`, and ignores the rest — so you can aim it at a whole repo.
 
 ```sh
 hipaa-assistant scan path/to/template.yaml
@@ -56,9 +60,17 @@ template.yaml [164.312(b)] (template)
 Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
 ```
 
-**Using AWS CDK?** Scan the synthesized templates: `cdk synth && hipaa-assistant scan cdk.out/`.
+### Scan AWS CDK
 
-**Build from source** instead of `go install`:
+CDK source is not scanned directly. Synthesize first, then scan the templates:
+
+```sh
+cdk synth && hipaa-assistant scan cdk.out/
+```
+
+### Build from source
+
+Instead of `go install`:
 
 ```sh
 git clone https://github.com/aws-samples/sample-hipaa-assistant.git
