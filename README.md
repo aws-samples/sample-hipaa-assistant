@@ -133,12 +133,13 @@ compliance officer.
 ## Scope
 
 Covers the parts of the **HIPAA Security Rule (45 CFR Part 164 Subpart C)** verifiable from AWS
-configuration: the Technical Safeguards (§164.312), the Data backup plan (§164.308(a)(7)(ii)(A)), and the
-business-associate / service-eligibility check (§164.308(b)(1)). It does not cover the rest of HIPAA (the
-Privacy Rule, Breach Notification, or process-based safeguards). It is a pre-deploy, educational companion,
-not a compliance determination — pair it with the AWS Config HIPAA conformance pack and AWS Security Hub for
-continuous, live coverage. Regulation text is fetched live from eCFR, so guidance stays current without a
-release.
+configuration: the Technical Safeguards (§164.312), the Contingency plan (§164.308(a)(7) — the Data backup
+plan is scanned in IaC; disaster recovery, emergency mode, testing, and criticality analysis are surfaced as
+cited guidance), and the business-associate / service-eligibility check (§164.308(b)(1)). It does not cover
+the rest of HIPAA (the Privacy Rule, Breach Notification, or process-based safeguards). It is a pre-deploy,
+educational companion, not a compliance determination — pair it with the AWS Config HIPAA conformance pack
+and AWS Security Hub for continuous, live coverage. Regulation text is fetched live from eCFR, so guidance
+stays current without a release.
 
 ## Build and test
 

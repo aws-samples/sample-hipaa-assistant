@@ -20,6 +20,10 @@ which are the things a new version delivers.
   **§164.312(e)(2)(ii) Encryption** (the impl spec) rather than the bare §164.312(e)(1) standard.
 
 ### Added
+- Full 164.308(a)(7) contingency-plan standard in the catalog: disaster recovery (B), emergency mode (C),
+  testing and revision (D), and criticality analysis (E) as cited guidance with AWS mappings, so
+  `find_controls`/`get_regulation` surface them with verbatim CFR. The IaC scanner still only flags the data
+  backup plan (A); the others are plan/process and not asserted from a template (no false positives).
 - RAG vector/graph store coverage: Amazon Neptune (`Neptune::DBCluster` / `aws_neptune_cluster`, GraphRAG)
   encryption at rest and backups, and Amazon MemoryDB (`MemoryDB::Cluster` / `aws_memorydb_cluster`)
   customer-managed key (§164.312(a)(2)(iv)) and in-transit TLS (§164.312(e)(2)(ii)); plus AWS HealthOmics

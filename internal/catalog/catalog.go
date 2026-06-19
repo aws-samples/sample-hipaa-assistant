@@ -67,10 +67,11 @@ var (
 )
 
 // Controls returns the curated catalog. Current scope: the parts of the HIPAA
-// Security Rule that are verifiable from AWS architecture and configuration:
-// 45 CFR 164.312 (Technical Safeguards) in full, plus the data backup plan in
-// 164.308(a)(7) (Administrative Safeguards), which maps to concrete, checkable
-// AWS backup mechanisms.
+// Security Rule that are verifiable from, or directly actionable on, AWS:
+// 45 CFR 164.312 (Technical Safeguards) in full; the 164.308(a)(7) contingency
+// plan (the data backup plan is scanned in IaC; disaster recovery, emergency
+// mode, testing, and criticality analysis are provided as cited guidance); and
+// 164.308(b)(1) business associate contracts (the service-eligibility check).
 func Controls() []Control {
 	all := make([]Control, 0, len(technicalSafeguards)+len(administrativeSafeguards))
 	all = append(all, technicalSafeguards...)
@@ -253,6 +254,46 @@ var administrativeSafeguards = []Control{
 		AWSServices: []string{"AWS Backup", "Amazon RDS automated backups", "Amazon DynamoDB point-in-time recovery", "Amazon S3 Versioning"},
 		Guidance:    "Establish and maintain retrievable exact copies of ePHI. On AWS, enable automated backups on data stores (RDS BackupRetentionPeriod, DynamoDB point-in-time recovery) and consider centralizing and scheduling them with AWS Backup. Data backup is a Required implementation specification of the contingency-plan standard.",
 		Sources:     []Source{nist80066, awsHipaaCompliance, awsConfigHipaaPack},
+	},
+	{
+		Citation:    "164.308(a)(7)(ii)(B)",
+		Section:     "164.308",
+		Label:       "Disaster recovery plan",
+		Designation: Required,
+		Topics:      []string{"disaster recovery", "dr", "restore", "recover data", "failover", "cross-region", "resilience"},
+		AWSServices: []string{"AWS Backup (cross-Region copy)", "Amazon S3 Cross-Region Replication", "Amazon RDS Multi-AZ and cross-Region snapshots", "AWS Elastic Disaster Recovery", "AWS Resilience Hub"},
+		Guidance:    "Establish procedures to restore any loss of ePHI. On AWS, keep recoverable copies in another Region (AWS Backup cross-Region copy, S3 Cross-Region Replication, cross-Region snapshots), use multi-AZ data stores, and validate recovery objectives with AWS Resilience Hub. This is plan-level and not asserted from a single template.",
+		Sources:     []Source{nist80066, awsHipaaCompliance},
+	},
+	{
+		Citation:    "164.308(a)(7)(ii)(C)",
+		Section:     "164.308",
+		Label:       "Emergency mode operation plan",
+		Designation: Required,
+		Topics:      []string{"emergency mode", "continue operations", "business continuity", "critical processes"},
+		AWSServices: []string{"Amazon Route 53 (failover routing)", "Multi-AZ and multi-Region architectures", "AWS Resilience Hub"},
+		Guidance:    "Establish procedures to continue critical processes that protect ePHI while operating in emergency mode. Largely operational; on AWS, support it with multi-AZ/multi-Region failover designs and tested runbooks.",
+		Sources:     []Source{nist80066},
+	},
+	{
+		Citation:    "164.308(a)(7)(ii)(D)",
+		Section:     "164.308",
+		Label:       "Testing and revision procedures",
+		Designation: Addressable,
+		Topics:      []string{"testing", "revision", "dr test", "game day", "contingency testing"},
+		AWSServices: []string{"AWS Resilience Hub", "AWS Fault Injection Service"},
+		Guidance:    "Periodically test and revise contingency plans. On AWS, run recovery tests and failure-injection game days (AWS Fault Injection Service) and track resilience posture with AWS Resilience Hub.",
+		Sources:     []Source{nist80066},
+	},
+	{
+		Citation:    "164.308(a)(7)(ii)(E)",
+		Section:     "164.308",
+		Label:       "Applications and data criticality analysis",
+		Designation: Addressable,
+		Topics:      []string{"criticality analysis", "application criticality", "data criticality", "prioritization"},
+		AWSServices: []string{"AWS Resilience Hub", "AWS Backup (assignment by criticality)"},
+		Guidance:    "Assess the relative criticality of specific applications and data to prioritize contingency planning. On AWS, classify workloads (for example by tags) and set recovery objectives and backup plans accordingly.",
+		Sources:     []Source{nist80066},
 	},
 	{
 		Citation:    "164.308(b)(1)",
