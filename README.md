@@ -153,12 +153,15 @@ look like a clean pass; files discovered while walking a directory are skipped i
 
 It currently checks storage and data services (S3, RDS, EBS, DynamoDB), network exposure (security groups,
 publicly accessible RDS), audit logging (CloudTrail), data backup (RDS automated backups, DynamoDB
-point-in-time recovery), and GenAI/analytics resources (Amazon OpenSearch Service encryption and enforced
-HTTPS; Amazon SageMaker notebook and Studio-domain internet exposure and volume encryption; Amazon Bedrock
-agent and guardrail encryption keys). A rule is added only where the state is observable in the template.
-Where a service is encrypted by default (Bedrock, SageMaker), the tool flags the absence of a
-customer-managed KMS key as an Addressable encryption-at-rest item, worded to acknowledge the default rather
-than claiming the data is unencrypted. It also checks that each resource's AWS service is on the AWS HIPAA
+point-in-time recovery), and GenAI/analytics resources: Amazon OpenSearch Service (encryption at rest,
+node-to-node encryption, enforced HTTPS); Amazon SageMaker (notebook and Studio-domain internet exposure,
+Studio-domain and endpoint-config volume encryption); Amazon Bedrock (agent and guardrail encryption keys);
+Amazon Bedrock AgentCore (runtime network mode); and Amazon Kendra (index encryption). Mappings follow the
+regulation's structure: network reachability is cited to Access control (§164.312(a)(1)), encryption in
+transit to §164.312(e)(2)(ii), and encryption at rest to §164.312(a)(2)(iv). A rule is added only where the
+state is observable in the template. Where a service is encrypted by default (Bedrock, SageMaker, Kendra),
+the tool flags the absence of a customer-managed KMS key as an Addressable encryption-at-rest item, worded
+to acknowledge the default rather than claiming the data is unencrypted. It also checks that each resource's AWS service is on the AWS HIPAA
 Eligible Services Reference (cited to §164.308(b)(1)): a service it does not recognize as eligible is flagged
 for you to confirm against the reference and your AWS BAA before it handles ePHI.
 

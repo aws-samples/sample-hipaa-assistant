@@ -9,7 +9,15 @@ which are the things a new version delivers.
 
 ## [Unreleased]
 
+### Changed
+- Refined CFR mappings for precision: network reachability/exposure (publicly accessible RDS, open
+  `0.0.0.0/0` security groups, SageMaker internet/VPC access) now maps to **Access control,
+  §164.312(a)(1)** (was Transmission security), and in-transit encryption (OpenSearch node-to-node) maps to
+  **§164.312(e)(2)(ii) Encryption** (the impl spec) rather than the bare §164.312(e)(1) standard.
+
 ### Added
+- More GenAI scan rules: Amazon Bedrock AgentCore runtime network mode (PUBLIC vs VPC, §164.312(a)(1)),
+  Amazon SageMaker endpoint-config volume key, and Amazon Kendra index encryption (§164.312(a)(2)(iv)).
 - Live, verbatim eCFR retrieval (`internal/cfr`) with citation, published version date, and source URL;
   results cached by immutable issue date, so the tool is fast and works offline after the first fetch.
 - HIPAA Security Rule control catalog covering 45 CFR 164.312 (Technical Safeguards) and the data backup

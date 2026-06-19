@@ -48,10 +48,10 @@ func TestScanTerraformFlagsGaps(t *testing.T) {
 		t.Fatalf("parse: %v", err)
 	}
 	got := citationsByResource(ScanTerraform(resources))
-	if !contains(got["db"], "164.312(a)(2)(iv)") || !contains(got["db"], "164.312(e)(1)") {
-		t.Errorf("db: expected encryption and transmission findings, got %v", got["db"])
+	if !contains(got["db"], "164.312(a)(2)(iv)") || !contains(got["db"], "164.312(a)(1)") {
+		t.Errorf("db: expected encryption and access-control findings, got %v", got["db"])
 	}
-	if !contains(got["open"], "164.312(e)(1)") {
+	if !contains(got["open"], "164.312(a)(1)") {
 		t.Errorf("open: expected open-ingress finding, got %v", got["open"])
 	}
 	if !contains(got["(template)"], "164.312(b)") {
@@ -116,7 +116,7 @@ func TestScanFlagsGapsWithCorrectCitations(t *testing.T) {
 	got := citationsByResource(scanCFN(t, templateWithGaps))
 	expect := map[string]string{
 		"RawData":    "164.312(a)(2)(iv)", // unencrypted S3
-		"OpenSg":     "164.312(e)(1)",     // open ingress
+		"OpenSg":     "164.312(a)(1)",     // open ingress = access control
 		"(template)": "164.312(b)",        // no CloudTrail
 	}
 	for resource, citation := range expect {
@@ -124,9 +124,9 @@ func TestScanFlagsGapsWithCorrectCitations(t *testing.T) {
 			t.Errorf("%s: expected finding %s, got %v", resource, citation, got[resource])
 		}
 	}
-	// The RDS instance is both unencrypted and public: two distinct controls.
-	if !contains(got["Db"], "164.312(a)(2)(iv)") || !contains(got["Db"], "164.312(e)(1)") {
-		t.Errorf("Db: expected both encryption and transmission findings, got %v", got["Db"])
+	// The RDS instance is both unencrypted (at rest) and public (access control).
+	if !contains(got["Db"], "164.312(a)(2)(iv)") || !contains(got["Db"], "164.312(a)(1)") {
+		t.Errorf("Db: expected both encryption and access-control findings, got %v", got["Db"])
 	}
 }
 
@@ -325,7 +325,7 @@ func TestScanFlagsOpenSearchGapsCFN(t *testing.T) {
   }
 }`
 	got := citationsByResource(scanCFN(t, cfn))
-	for _, want := range []string{"164.312(a)(2)(iv)", "164.312(e)(1)", "164.312(e)(2)(ii)"} {
+	for _, want := range []string{"164.312(a)(2)(iv)", "164.312(e)(2)(ii)"} {
 		if !contains(got["Search"], want) {
 			t.Errorf("Search: expected %s, got %v", want, got["Search"])
 		}
@@ -355,8 +355,8 @@ func TestScanFlagsSageMakerDirectInternetCFN(t *testing.T) {
     "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
   }
 }`
-	if !contains(citationsByResource(scanCFN(t, cfn))["Nb"], "164.312(e)(1)") {
-		t.Error("expected SageMaker DirectInternetAccess=Enabled to be flagged under 164.312(e)(1)")
+	if !contains(citationsByResource(scanCFN(t, cfn))["Nb"], "164.312(a)(1)") {
+		t.Error("expected SageMaker DirectInternetAccess=Enabled to be flagged under 164.312(a)(1)")
 	}
 	const disabled = `{
   "Resources": {
@@ -387,12 +387,12 @@ resource "aws_cloudtrail" "trail" {
 		t.Fatalf("parse: %v", err)
 	}
 	got := citationsByResource(ScanTerraform(resources))
-	for _, want := range []string{"164.312(a)(2)(iv)", "164.312(e)(1)", "164.312(e)(2)(ii)"} {
+	for _, want := range []string{"164.312(a)(2)(iv)", "164.312(e)(2)(ii)"} {
 		if !contains(got["search"], want) {
 			t.Errorf("search: expected %s, got %v", want, got["search"])
 		}
 	}
-	if !contains(got["nb"], "164.312(e)(1)") {
+	if !contains(got["nb"], "164.312(a)(1)") {
 		t.Errorf("nb: expected direct_internet_access finding, got %v", got["nb"])
 	}
 }
@@ -413,8 +413,8 @@ func TestScanFlagsBedrockAndSageMakerDomainCFN(t *testing.T) {
 	if !contains(got["Guard"], "164.312(a)(2)(iv)") {
 		t.Errorf("Guard: expected customer-managed-key advisory, got %v", got["Guard"])
 	}
-	// SageMaker domain with no VpcOnly and no CMK: both a network and an at-rest finding.
-	if !contains(got["Studio"], "164.312(e)(1)") || !contains(got["Studio"], "164.312(a)(2)(iv)") {
+	// SageMaker domain with no VpcOnly and no CMK: a network (access control) and an at-rest finding.
+	if !contains(got["Studio"], "164.312(a)(1)") || !contains(got["Studio"], "164.312(a)(2)(iv)") {
 		t.Errorf("Studio: expected network and at-rest findings, got %v", got["Studio"])
 	}
 }
@@ -459,7 +459,7 @@ resource "aws_cloudtrail" "trail" {
 	if !contains(got["g"], "164.312(a)(2)(iv)") {
 		t.Errorf("g: expected customer-managed-key advisory, got %v", got["g"])
 	}
-	if !contains(got["studio"], "164.312(e)(1)") || !contains(got["studio"], "164.312(a)(2)(iv)") {
+	if !contains(got["studio"], "164.312(a)(1)") || !contains(got["studio"], "164.312(a)(2)(iv)") {
 		t.Errorf("studio: expected network and at-rest findings, got %v", got["studio"])
 	}
 }
@@ -513,5 +513,65 @@ func TestCfnServiceToken(t *testing.T) {
 		if got := cfnServiceToken(c.in); got != c.want {
 			t.Errorf("cfnServiceToken(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+func TestScanFlagsNewGenAIResourcesCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Runtime":  {"Type": "AWS::BedrockAgentCore::Runtime", "Properties": {"NetworkConfiguration": {"NetworkMode": "PUBLIC"}}},
+    "Endpoint": {"Type": "AWS::SageMaker::EndpointConfig", "Properties": {}},
+    "Search":   {"Type": "AWS::Kendra::Index", "Properties": {}},
+    "Trail":    {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	got := citationsByResource(scanCFN(t, cfn))
+	if !contains(got["Runtime"], "164.312(a)(1)") {
+		t.Errorf("Runtime: expected NetworkMode PUBLIC access-control finding, got %v", got["Runtime"])
+	}
+	if !contains(got["Endpoint"], "164.312(a)(2)(iv)") {
+		t.Errorf("Endpoint: expected customer-managed-key advisory, got %v", got["Endpoint"])
+	}
+	if !contains(got["Search"], "164.312(a)(2)(iv)") {
+		t.Errorf("Search (Kendra): expected customer-managed-key advisory, got %v", got["Search"])
+	}
+}
+
+func TestCleanNewGenAIResourcesCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Runtime":  {"Type": "AWS::BedrockAgentCore::Runtime", "Properties": {"NetworkConfiguration": {"NetworkMode": "VPC"}}},
+    "Endpoint": {"Type": "AWS::SageMaker::EndpointConfig", "Properties": {"KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"}},
+    "Search":   {"Type": "AWS::Kendra::Index", "Properties": {"ServerSideEncryptionConfiguration": {"KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"}}},
+    "Trail":    {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	if f := scanCFN(t, cfn); len(f) != 0 {
+		t.Errorf("expected no findings for VPC-mode and CMK-encrypted GenAI resources, got %v", f)
+	}
+}
+
+func TestScanFlagsNewGenAIResourcesTerraform(t *testing.T) {
+	const tf = `
+resource "aws_sagemaker_endpoint_configuration" "ep" {
+  name = "phi"
+}
+resource "aws_kendra_index" "idx" {
+  name = "phi"
+}
+resource "aws_cloudtrail" "trail" {
+  name = "main"
+}
+`
+	resources, err := ParseTerraform([]byte(tf))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := citationsByResource(ScanTerraform(resources))
+	if !contains(got["ep"], "164.312(a)(2)(iv)") {
+		t.Errorf("ep: expected customer-managed-key advisory, got %v", got["ep"])
+	}
+	if !contains(got["idx"], "164.312(a)(2)(iv)") {
+		t.Errorf("idx: expected customer-managed-key advisory, got %v", got["idx"])
 	}
 }

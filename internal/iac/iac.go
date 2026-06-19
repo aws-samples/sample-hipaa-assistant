@@ -215,7 +215,7 @@ var cloudformationRules = []rule{
 	},
 	{
 		resourceType: "AWS::RDS::DBInstance",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(a)(1)",
 		remediation:  "Set PubliclyAccessible: false and place the instance in private subnets, reachable only from your application tier.",
 		check: func(r Resource) (string, bool) {
 			if isTrue(r.Properties["PubliclyAccessible"]) {
@@ -226,7 +226,7 @@ var cloudformationRules = []rule{
 	},
 	{
 		resourceType: "AWS::EC2::SecurityGroup",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(a)(1)",
 		remediation:  "Replace 0.0.0.0/0 or ::/0 ingress with specific CIDRs or source security groups, or front the workload with a private endpoint.",
 		check: func(r Resource) (string, bool) {
 			if cfnHasOpenIngress(r.Properties) {
@@ -270,7 +270,7 @@ var cloudformationRules = []rule{
 	},
 	{
 		resourceType: "AWS::OpenSearchService::Domain",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(e)(2)(ii)",
 		remediation:  "Set NodeToNodeEncryptionOptions.Enabled: true so ePHI is encrypted as it moves between nodes in the cluster.",
 		check: func(r Resource) (string, bool) {
 			if !cfnNestedFlag(r.Properties, "NodeToNodeEncryptionOptions", "Enabled") {
@@ -292,7 +292,7 @@ var cloudformationRules = []rule{
 	},
 	{
 		resourceType: "AWS::SageMaker::NotebookInstance",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(a)(1)",
 		remediation:  "Set DirectInternetAccess: Disabled and place the notebook in a VPC with private subnets so ePHI is not reachable over the public internet.",
 		check: func(r Resource) (string, bool) {
 			if equalsFold(r.Properties["DirectInternetAccess"], "Enabled") {
@@ -303,7 +303,7 @@ var cloudformationRules = []rule{
 	},
 	{
 		resourceType: "AWS::SageMaker::Domain",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(a)(1)",
 		remediation:  "Set AppNetworkAccessType: VpcOnly so Studio traffic stays within your VPC instead of the default public internet path.",
 		check: func(r Resource) (string, bool) {
 			if !equalsFold(r.Properties["AppNetworkAccessType"], "VpcOnly") {
@@ -345,6 +345,39 @@ var cloudformationRules = []rule{
 			return "", false
 		},
 	},
+	{
+		resourceType: "AWS::BedrockAgentCore::Runtime",
+		citation:     "164.312(a)(1)",
+		remediation:  "Set NetworkConfiguration.NetworkMode: VPC (with a VPC config) so the agent runtime is reachable only within your VPC, not the public internet.",
+		check: func(r Resource) (string, bool) {
+			if net, ok := r.Properties["NetworkConfiguration"].(map[string]any); ok && equalsFold(net["NetworkMode"], "PUBLIC") {
+				return "Bedrock AgentCore runtime uses NetworkMode PUBLIC; for ePHI prefer a VPC network mode so the runtime is not on the public internet.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::SageMaker::EndpointConfig",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set KmsKeyId to a customer-managed KMS key so the storage volume attached to the endpoint's inference instances encrypts ePHI under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["KmsKeyId"]) {
+				return "SageMaker endpoint config sets no customer-managed KmsKeyId; the inference instance volume uses an AWS-managed key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::Kendra::Index",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set ServerSideEncryptionConfiguration.KmsKeyId to a customer-managed KMS key so the index (which holds ingested document content) encrypts ePHI under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !cfnHasString(r.Properties, "ServerSideEncryptionConfiguration", "KmsKeyId") {
+				return "Kendra index sets no customer-managed KmsKeyId; indexed content uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
 }
 
 var terraformRules = []rule{
@@ -372,7 +405,7 @@ var terraformRules = []rule{
 	},
 	{
 		resourceType: "aws_db_instance",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(a)(1)",
 		remediation:  "Set publicly_accessible = false and place the instance in private subnets, reachable only from your application tier.",
 		check: func(r Resource) (string, bool) {
 			if isTrue(r.Properties["publicly_accessible"]) {
@@ -383,7 +416,7 @@ var terraformRules = []rule{
 	},
 	{
 		resourceType: "aws_security_group",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(a)(1)",
 		remediation:  "Restrict ingress cidr_blocks to specific ranges or source security groups, or front the workload with a private endpoint.",
 		check: func(r Resource) (string, bool) {
 			if terraformHasOpenIngress(r.Properties) {
@@ -427,7 +460,7 @@ var terraformRules = []rule{
 	},
 	{
 		resourceType: "aws_opensearch_domain",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(e)(2)(ii)",
 		remediation:  "Add a node_to_node_encryption block with enabled = true so ePHI is encrypted as it moves between nodes in the cluster.",
 		check: func(r Resource) (string, bool) {
 			if !terraformNestedFlag(r.Properties, "node_to_node_encryption", "enabled") {
@@ -449,7 +482,7 @@ var terraformRules = []rule{
 	},
 	{
 		resourceType: "aws_sagemaker_notebook_instance",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(a)(1)",
 		remediation:  "Set direct_internet_access = \"Disabled\" and place the notebook in a VPC with private subnets so ePHI is not reachable over the public internet.",
 		check: func(r Resource) (string, bool) {
 			if equalsFold(r.Properties["direct_internet_access"], "Enabled") {
@@ -460,7 +493,7 @@ var terraformRules = []rule{
 	},
 	{
 		resourceType: "aws_sagemaker_domain",
-		citation:     "164.312(e)(1)",
+		citation:     "164.312(a)(1)",
 		remediation:  "Set app_network_access_type = \"VpcOnly\" so Studio traffic stays within your VPC instead of the default public internet path.",
 		check: func(r Resource) (string, bool) {
 			if !equalsFold(r.Properties["app_network_access_type"], "VpcOnly") {
@@ -498,6 +531,28 @@ var terraformRules = []rule{
 		check: func(r Resource) (string, bool) {
 			if !hasString(r.Properties["kms_key_arn"]) {
 				return "aws_bedrock_guardrail sets no customer-managed kms_key_arn; consider a customer-managed key for guardrail configuration related to ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_sagemaker_endpoint_configuration",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_arn to a customer-managed KMS key so the storage volume attached to the endpoint's inference instances encrypts ePHI under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["kms_key_arn"]) {
+				return "aws_sagemaker_endpoint_configuration sets no customer-managed kms_key_arn; the inference instance volume uses an AWS-managed key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_kendra_index",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Add a server_side_encryption_configuration block with kms_key_id set to a customer-managed KMS key so indexed document content encrypts ePHI under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !terraformNestedString(r.Properties, "server_side_encryption_configuration", "kms_key_id") {
+				return "aws_kendra_index sets no customer-managed kms_key_id; indexed content uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
 			}
 			return "", false
 		},
@@ -546,6 +601,16 @@ func cfnNestedFlag(properties map[string]any, object, flag string) bool {
 	return isTrue(m[flag])
 }
 
+// cfnHasString reports whether a CloudFormation nested object property has a
+// non-empty string field, for example ServerSideEncryptionConfiguration.KmsKeyId.
+func cfnHasString(properties map[string]any, object, field string) bool {
+	m, ok := properties[object].(map[string]any)
+	if !ok {
+		return false
+	}
+	return hasString(m[field])
+}
+
 // terraformNestedFlag reports whether a Terraform nested block sets a truthy
 // flag, for example encrypt_at_rest { enabled = true }. Nested blocks of the
 // same type accumulate into a slice, so any matching block satisfies it.
@@ -556,6 +621,22 @@ func terraformNestedFlag(properties map[string]any, block, attr string) bool {
 	}
 	for _, entry := range blocks {
 		if m, ok := entry.(map[string]any); ok && isTrue(m[attr]) {
+			return true
+		}
+	}
+	return false
+}
+
+// terraformNestedString reports whether a Terraform nested block sets a
+// non-empty string attribute, for example
+// server_side_encryption_configuration { kms_key_id = "..." }.
+func terraformNestedString(properties map[string]any, block, attr string) bool {
+	blocks, ok := properties[block].([]any)
+	if !ok {
+		return false
+	}
+	for _, entry := range blocks {
+		if m, ok := entry.(map[string]any); ok && hasString(m[attr]) {
 			return true
 		}
 	}

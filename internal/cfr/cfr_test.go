@@ -89,7 +89,6 @@ func TestIssueDateCache(t *testing.T) {
 	}
 }
 
-
 func TestPartOf(t *testing.T) {
 	cases := []struct{ section, want string }{
 		{"164.312", "164"},
