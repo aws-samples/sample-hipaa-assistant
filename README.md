@@ -267,7 +267,9 @@ docs/                  architecture diagram and reference material
 ## Staying current
 
 - **The regulation updates itself.** CFR text is fetched live from eCFR by published issue date, so legal
-  currency requires no new release.
+  currency requires no new release. Fetched text is cached on disk keyed by the immutable issue date, and the
+  latest-issue date is re-checked at most once a day, so repeated `report` and assistant runs need no network
+  and work offline after the first successful fetch. The `scan` command never contacts the network at all.
 - **Code updates** (control catalog, rules, parsers, scope) ship as tagged releases built by
   [GoReleaser](https://goreleaser.com) with build-provenance attestation. Update with
   `go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest` or download a
