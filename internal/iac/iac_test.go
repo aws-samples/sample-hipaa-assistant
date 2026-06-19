@@ -316,3 +316,150 @@ func TestIsZeroNumber(t *testing.T) {
 		}
 	}
 }
+
+func TestScanFlagsOpenSearchGapsCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Search": {"Type": "AWS::OpenSearchService::Domain", "Properties": {}},
+    "Trail":  {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	got := citationsByResource(scanCFN(t, cfn))
+	for _, want := range []string{"164.312(a)(2)(iv)", "164.312(e)(1)", "164.312(e)(2)(ii)"} {
+		if !contains(got["Search"], want) {
+			t.Errorf("Search: expected %s, got %v", want, got["Search"])
+		}
+	}
+}
+
+func TestCleanOpenSearchNoFindingsCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Search": {"Type": "AWS::OpenSearchService::Domain", "Properties": {
+      "EncryptionAtRestOptions": {"Enabled": true},
+      "NodeToNodeEncryptionOptions": {"Enabled": true},
+      "DomainEndpointOptions": {"EnforceHTTPS": true}
+    }},
+    "Trail":  {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	if f := scanCFN(t, cfn); len(f) != 0 {
+		t.Errorf("expected no findings for a hardened OpenSearch domain, got %v", f)
+	}
+}
+
+func TestScanFlagsSageMakerDirectInternetCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Nb":    {"Type": "AWS::SageMaker::NotebookInstance", "Properties": {"DirectInternetAccess": "Enabled"}},
+    "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	if !contains(citationsByResource(scanCFN(t, cfn))["Nb"], "164.312(e)(1)") {
+		t.Error("expected SageMaker DirectInternetAccess=Enabled to be flagged under 164.312(e)(1)")
+	}
+	const disabled = `{
+  "Resources": {
+    "Nb":    {"Type": "AWS::SageMaker::NotebookInstance", "Properties": {"DirectInternetAccess": "Disabled"}},
+    "Trail": {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	if f := scanCFN(t, disabled); len(f) != 0 {
+		t.Errorf("DirectInternetAccess=Disabled should not be flagged, got %v", f)
+	}
+}
+
+func TestScanFlagsOpenSearchAndSageMakerTerraform(t *testing.T) {
+	const tf = `
+resource "aws_opensearch_domain" "search" {
+  domain_name = "phi"
+}
+resource "aws_sagemaker_notebook_instance" "nb" {
+  name                  = "phi"
+  direct_internet_access = "Enabled"
+}
+resource "aws_cloudtrail" "trail" {
+  name = "main"
+}
+`
+	resources, err := ParseTerraform([]byte(tf))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := citationsByResource(ScanTerraform(resources))
+	for _, want := range []string{"164.312(a)(2)(iv)", "164.312(e)(1)", "164.312(e)(2)(ii)"} {
+		if !contains(got["search"], want) {
+			t.Errorf("search: expected %s, got %v", want, got["search"])
+		}
+	}
+	if !contains(got["nb"], "164.312(e)(1)") {
+		t.Errorf("nb: expected direct_internet_access finding, got %v", got["nb"])
+	}
+}
+
+func TestScanFlagsBedrockAndSageMakerDomainCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Agent":  {"Type": "AWS::Bedrock::Agent", "Properties": {"AgentName": "a"}},
+    "Guard":  {"Type": "AWS::Bedrock::Guardrail", "Properties": {"Name": "g"}},
+    "Studio": {"Type": "AWS::SageMaker::Domain", "Properties": {}},
+    "Trail":  {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	got := citationsByResource(scanCFN(t, cfn))
+	if !contains(got["Agent"], "164.312(a)(2)(iv)") {
+		t.Errorf("Agent: expected customer-managed-key advisory, got %v", got["Agent"])
+	}
+	if !contains(got["Guard"], "164.312(a)(2)(iv)") {
+		t.Errorf("Guard: expected customer-managed-key advisory, got %v", got["Guard"])
+	}
+	// SageMaker domain with no VpcOnly and no CMK: both a network and an at-rest finding.
+	if !contains(got["Studio"], "164.312(e)(1)") || !contains(got["Studio"], "164.312(a)(2)(iv)") {
+		t.Errorf("Studio: expected network and at-rest findings, got %v", got["Studio"])
+	}
+}
+
+func TestCleanBedrockAndSageMakerDomainCFN(t *testing.T) {
+	const cfn = `{
+  "Resources": {
+    "Agent":  {"Type": "AWS::Bedrock::Agent", "Properties": {"CustomerEncryptionKeyArn": "arn:aws:kms:us-east-1:111122223333:key/abc"}},
+    "Guard":  {"Type": "AWS::Bedrock::Guardrail", "Properties": {"KmsKeyArn": "arn:aws:kms:us-east-1:111122223333:key/abc"}},
+    "Studio": {"Type": "AWS::SageMaker::Domain", "Properties": {"AppNetworkAccessType": "VpcOnly", "KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"}},
+    "Trail":  {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+  }
+}`
+	if f := scanCFN(t, cfn); len(f) != 0 {
+		t.Errorf("expected no findings for CMK-encrypted, VpcOnly resources, got %v", f)
+	}
+}
+
+func TestScanFlagsBedrockAndSageMakerDomainTerraform(t *testing.T) {
+	const tf = `
+resource "aws_bedrockagent_agent" "a" {
+  agent_name = "a"
+}
+resource "aws_bedrock_guardrail" "g" {
+  name = "g"
+}
+resource "aws_sagemaker_domain" "studio" {
+  domain_name = "phi"
+}
+resource "aws_cloudtrail" "trail" {
+  name = "main"
+}
+`
+	resources, err := ParseTerraform([]byte(tf))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	got := citationsByResource(ScanTerraform(resources))
+	if !contains(got["a"], "164.312(a)(2)(iv)") {
+		t.Errorf("a: expected customer-managed-key advisory, got %v", got["a"])
+	}
+	if !contains(got["g"], "164.312(a)(2)(iv)") {
+		t.Errorf("g: expected customer-managed-key advisory, got %v", got["g"])
+	}
+	if !contains(got["studio"], "164.312(e)(1)") || !contains(got["studio"], "164.312(a)(2)(iv)") {
+		t.Errorf("studio: expected network and at-rest findings, got %v", got["studio"])
+	}
+}

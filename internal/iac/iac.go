@@ -172,8 +172,96 @@ var cloudformationRules = []rule{
 		citation:     "164.308(a)(7)(ii)(A)",
 		remediation:  "Enable point-in-time recovery (PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled: true), and consider AWS Backup, so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
 		check: func(r Resource) (string, bool) {
-			if !cfnPITREnabled(r.Properties) {
+			if !cfnNestedFlag(r.Properties, "PointInTimeRecoverySpecification", "PointInTimeRecoveryEnabled") {
 				return "DynamoDB table does not enable point-in-time recovery; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::OpenSearchService::Domain",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set EncryptionAtRestOptions.Enabled: true (with a KMS key) so ePHI indexed in the domain is encrypted at rest.",
+		check: func(r Resource) (string, bool) {
+			if !cfnNestedFlag(r.Properties, "EncryptionAtRestOptions", "Enabled") {
+				return "OpenSearch domain does not enable encryption at rest; encrypt ePHI at rest.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::OpenSearchService::Domain",
+		citation:     "164.312(e)(1)",
+		remediation:  "Set NodeToNodeEncryptionOptions.Enabled: true so ePHI is encrypted as it moves between nodes in the cluster.",
+		check: func(r Resource) (string, bool) {
+			if !cfnNestedFlag(r.Properties, "NodeToNodeEncryptionOptions", "Enabled") {
+				return "OpenSearch domain does not enable node-to-node encryption; protect ePHI in transit within the cluster.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::OpenSearchService::Domain",
+		citation:     "164.312(e)(2)(ii)",
+		remediation:  "Set DomainEndpointOptions.EnforceHTTPS: true so all client traffic to the domain uses TLS.",
+		check: func(r Resource) (string, bool) {
+			if !cfnNestedFlag(r.Properties, "DomainEndpointOptions", "EnforceHTTPS") {
+				return "OpenSearch domain does not enforce HTTPS; require TLS for ePHI in transit.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::SageMaker::NotebookInstance",
+		citation:     "164.312(e)(1)",
+		remediation:  "Set DirectInternetAccess: Disabled and place the notebook in a VPC with private subnets so ePHI is not reachable over the public internet.",
+		check: func(r Resource) (string, bool) {
+			if equalsFold(r.Properties["DirectInternetAccess"], "Enabled") {
+				return "SageMaker notebook instance enables DirectInternetAccess; do not expose ePHI workloads directly to the internet.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::SageMaker::Domain",
+		citation:     "164.312(e)(1)",
+		remediation:  "Set AppNetworkAccessType: VpcOnly so Studio traffic stays within your VPC instead of the default public internet path.",
+		check: func(r Resource) (string, bool) {
+			if !equalsFold(r.Properties["AppNetworkAccessType"], "VpcOnly") {
+				return "SageMaker domain does not set AppNetworkAccessType=VpcOnly (defaults to public internet); keep ePHI workloads off the public internet.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::SageMaker::Domain",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set KmsKeyId to a customer-managed KMS key. The Studio EFS volume is encrypted with an AWS-managed key by default; a customer-managed key gives you key control, rotation, and audit for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["KmsKeyId"]) {
+				return "SageMaker domain sets no customer-managed KmsKeyId; ePHI on the Studio volume uses an AWS-managed key by default. Consider a customer-managed key.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::Bedrock::Agent",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set CustomerEncryptionKeyArn to a customer-managed KMS key. Bedrock encrypts agent data with an AWS-owned key by default; a customer-managed key gives you key control, rotation, and audit for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["CustomerEncryptionKeyArn"]) {
+				return "Bedrock agent sets no customer-managed CustomerEncryptionKeyArn; agent data uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::Bedrock::Guardrail",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set KmsKeyArn to a customer-managed KMS key so guardrail configuration (which may encode ePHI handling such as PII filters) is encrypted under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["KmsKeyArn"]) {
+				return "Bedrock guardrail sets no customer-managed KmsKeyArn; consider a customer-managed key for guardrail configuration related to ePHI.", true
 			}
 			return "", false
 		},
@@ -241,8 +329,96 @@ var terraformRules = []rule{
 		citation:     "164.308(a)(7)(ii)(A)",
 		remediation:  "Add a point_in_time_recovery block with enabled = true (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
 		check: func(r Resource) (string, bool) {
-			if !terraformPITREnabled(r.Properties) {
+			if !terraformNestedFlag(r.Properties, "point_in_time_recovery", "enabled") {
 				return "aws_dynamodb_table does not enable point_in_time_recovery; maintain retrievable copies of ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_opensearch_domain",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Add an encrypt_at_rest block with enabled = true (and a kms_key_id) so ePHI indexed in the domain is encrypted at rest.",
+		check: func(r Resource) (string, bool) {
+			if !terraformNestedFlag(r.Properties, "encrypt_at_rest", "enabled") {
+				return "aws_opensearch_domain does not enable encrypt_at_rest; encrypt ePHI at rest.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_opensearch_domain",
+		citation:     "164.312(e)(1)",
+		remediation:  "Add a node_to_node_encryption block with enabled = true so ePHI is encrypted as it moves between nodes in the cluster.",
+		check: func(r Resource) (string, bool) {
+			if !terraformNestedFlag(r.Properties, "node_to_node_encryption", "enabled") {
+				return "aws_opensearch_domain does not enable node_to_node_encryption; protect ePHI in transit within the cluster.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_opensearch_domain",
+		citation:     "164.312(e)(2)(ii)",
+		remediation:  "Set domain_endpoint_options { enforce_https = true } so all client traffic to the domain uses TLS.",
+		check: func(r Resource) (string, bool) {
+			if !terraformNestedFlag(r.Properties, "domain_endpoint_options", "enforce_https") {
+				return "aws_opensearch_domain does not enforce HTTPS; require TLS for ePHI in transit.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_sagemaker_notebook_instance",
+		citation:     "164.312(e)(1)",
+		remediation:  "Set direct_internet_access = \"Disabled\" and place the notebook in a VPC with private subnets so ePHI is not reachable over the public internet.",
+		check: func(r Resource) (string, bool) {
+			if equalsFold(r.Properties["direct_internet_access"], "Enabled") {
+				return "aws_sagemaker_notebook_instance enables direct_internet_access; do not expose ePHI workloads directly to the internet.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_sagemaker_domain",
+		citation:     "164.312(e)(1)",
+		remediation:  "Set app_network_access_type = \"VpcOnly\" so Studio traffic stays within your VPC instead of the default public internet path.",
+		check: func(r Resource) (string, bool) {
+			if !equalsFold(r.Properties["app_network_access_type"], "VpcOnly") {
+				return "aws_sagemaker_domain does not set app_network_access_type = \"VpcOnly\" (defaults to public internet); keep ePHI workloads off the public internet.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_sagemaker_domain",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_id to a customer-managed KMS key. The Studio EFS volume is encrypted with an AWS-managed key by default; a customer-managed key gives you key control, rotation, and audit for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["kms_key_id"]) {
+				return "aws_sagemaker_domain sets no customer-managed kms_key_id; ePHI on the Studio volume uses an AWS-managed key by default. Consider a customer-managed key.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_bedrockagent_agent",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set customer_encryption_key_arn to a customer-managed KMS key. Bedrock encrypts agent data with an AWS-owned key by default; a customer-managed key gives you key control, rotation, and audit for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["customer_encryption_key_arn"]) {
+				return "aws_bedrockagent_agent sets no customer-managed customer_encryption_key_arn; agent data uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_bedrock_guardrail",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_arn to a customer-managed KMS key so guardrail configuration (which may encode ePHI handling such as PII filters) is encrypted under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["kms_key_arn"]) {
+				return "aws_bedrock_guardrail sets no customer-managed kms_key_arn; consider a customer-managed key for guardrail configuration related to ePHI.", true
 			}
 			return "", false
 		},
@@ -279,30 +455,45 @@ func isZeroNumber(v any) bool {
 	return false
 }
 
-// cfnPITREnabled reports whether a CloudFormation DynamoDB table turns on
-// point-in-time recovery. DynamoDB PITR defaults to off, so an absent
-// specification counts as not enabled.
-func cfnPITREnabled(properties map[string]any) bool {
-	spec, ok := properties["PointInTimeRecoverySpecification"].(map[string]any)
+// cfnNestedFlag reports whether a CloudFormation nested object property sets a
+// truthy boolean flag, for example EncryptionAtRestOptions.Enabled or
+// PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled. A missing object
+// counts as false, matching the AWS defaults for the options checked here.
+func cfnNestedFlag(properties map[string]any, object, flag string) bool {
+	m, ok := properties[object].(map[string]any)
 	if !ok {
 		return false
 	}
-	return isTrue(spec["PointInTimeRecoveryEnabled"])
+	return isTrue(m[flag])
 }
 
-// terraformPITREnabled reports whether a Terraform DynamoDB table turns on
-// point-in-time recovery via a point_in_time_recovery block with enabled = true.
-func terraformPITREnabled(properties map[string]any) bool {
-	blocks, ok := properties["point_in_time_recovery"].([]any)
+// terraformNestedFlag reports whether a Terraform nested block sets a truthy
+// flag, for example encrypt_at_rest { enabled = true }. Nested blocks of the
+// same type accumulate into a slice, so any matching block satisfies it.
+func terraformNestedFlag(properties map[string]any, block, attr string) bool {
+	blocks, ok := properties[block].([]any)
 	if !ok {
 		return false
 	}
 	for _, entry := range blocks {
-		if m, ok := entry.(map[string]any); ok && isTrue(m["enabled"]) {
+		if m, ok := entry.(map[string]any); ok && isTrue(m[attr]) {
 			return true
 		}
 	}
 	return false
+}
+
+// equalsFold reports whether v is a string equal (case-insensitively) to want.
+func equalsFold(v any, want string) bool {
+	s, ok := v.(string)
+	return ok && strings.EqualFold(s, want)
+}
+
+// hasString reports whether v is a non-empty string, used to detect whether an
+// optional property (for example a customer-managed KMS key ARN) was set.
+func hasString(v any) bool {
+	s, ok := v.(string)
+	return ok && strings.TrimSpace(s) != ""
 }
 
 func cfnHasOpenIngress(properties map[string]any) bool {

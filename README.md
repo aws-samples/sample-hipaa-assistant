@@ -144,6 +144,15 @@ nuance. The scanner flags candidates for review; it cannot know which resources 
 reports "compliant." An explicitly named file that does not parse fails loudly (exit 2) so a typo can never
 look like a clean pass; files discovered while walking a directory are skipped if they are not IaC.
 
+It currently checks storage and data services (S3, RDS, EBS, DynamoDB), network exposure (security groups,
+publicly accessible RDS), audit logging (CloudTrail), data backup (RDS automated backups, DynamoDB
+point-in-time recovery), and GenAI/analytics resources (Amazon OpenSearch Service encryption and enforced
+HTTPS; Amazon SageMaker notebook and Studio-domain internet exposure and volume encryption; Amazon Bedrock
+agent and guardrail encryption keys). A rule is added only where the state is observable in the template.
+Where a service is encrypted by default (Bedrock, SageMaker), the tool flags the absence of a
+customer-managed KMS key as an Addressable encryption-at-rest item, worded to acknowledge the default rather
+than claiming the data is unencrypted.
+
 ## Review application code, an architecture, or live posture
 
 - **`review_code`** flags a few high-signal, HIPAA-relevant patterns (disabled TLS verification, weak

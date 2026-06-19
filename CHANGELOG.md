@@ -25,6 +25,11 @@ which are the things a new version delivers.
   cited findings and concrete remediation, including the Required vs Addressable nuance.
 - Backup/contingency scanning cited to 164.308(a)(7)(ii)(A) (Data backup plan): RDS automated backups
   (`BackupRetentionPeriod`) and DynamoDB point-in-time recovery, in both CloudFormation and Terraform.
+- GenAI/analytics resource scanning where the state is observable: Amazon OpenSearch Service (encryption at
+  rest, node-to-node encryption, enforced HTTPS), Amazon SageMaker (notebook and Studio-domain internet
+  exposure, Studio volume customer-managed key), and Amazon Bedrock (agent and guardrail customer-managed
+  keys), in both CloudFormation and Terraform. For services encrypted by default, the missing-CMK finding is
+  an Addressable item worded to acknowledge the default.
 - Application source review (`internal/code`) for a small set of high-signal patterns: disabled TLS
   verification, weak cryptography, hardcoded credentials, and ePHI written to logs.
 - Architecture review (`internal/arch`): maps assistant-identified diagram components to the applicable
