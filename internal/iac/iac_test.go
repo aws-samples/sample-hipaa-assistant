@@ -85,6 +85,17 @@ func TestParseCloudFormationJSONError(t *testing.T) {
 	}
 }
 
+func TestEveryFindingHasCitationAndRemediation(t *testing.T) {
+	for _, f := range scanCFN(t, templateWithGaps) {
+		if f.Citation == "" {
+			t.Errorf("finding for %s has no citation", f.Resource)
+		}
+		if f.Remediation == "" {
+			t.Errorf("finding for %s (%s) has no remediation", f.Resource, f.Citation)
+		}
+	}
+}
+
 func TestIsTrue(t *testing.T) {
 	cases := []struct {
 		in   any
