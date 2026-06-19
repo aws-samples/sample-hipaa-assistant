@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!--
+  hipaa-agent architecture. Self-contained, no dependencies. Open in any browser.
+  Keep this current as resources are added. Status colors: built / in progress / planned.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hipaa-agent architecture</title>
+<style>
+  :root {
+    --ink: #1a2b3c; --muted: #5b6b7b; --line: #c8d2dc; --bg: #f7f9fb;
+    --built: #1f7a4d; --built-bg: #e6f4ec;
+    --progress: #9a6700; --progress-bg: #fbf3df;
+    --planned: #5b6b7b; --planned-bg: #eef2f6;
+    --accent: #2156a5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .flow { display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap; }
+  .col { flex: 1 1 220px; min-width: 220px; }
+  .col h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 0 0 10px; font-weight: 600;
+  }
+  .node {
+    background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 14px; margin-bottom: 10px;
+  }
+  .node .title { font-weight: 600; }
+  .node .desc { color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .tag {
+    display: inline-block; font-size: 11px; font-weight: 600; border-radius: 4px;
+    padding: 1px 7px; margin-bottom: 6px;
+  }
+  .built    { color: var(--built);    background: var(--built-bg); }
+  .progress { color: var(--progress); background: var(--progress-bg); }
+  .planned  { color: var(--planned);  background: var(--planned-bg); }
+  .arrow { text-align: center; color: var(--line); font-size: 20px; align-self: center; }
+  .principle {
+    margin-top: 28px; padding: 14px 16px; border-left: 3px solid var(--accent);
+    background: #fff; border-radius: 0 8px 8px 0; color: var(--muted); font-size: 14px;
+  }
+  .principle b { color: var(--ink); }
+  .legend { margin-top: 20px; font-size: 13px; color: var(--muted); }
+  .legend .tag { margin: 0 4px; }
+  code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+</style>
+</head>
+<body>
+  <h1>hipaa-agent &mdash; architecture</h1>
+  <p class="sub">CFR-grounded HIPAA compliance guidance for AWS HCLS startups. Cited, never a guarantee.</p>
+
+  <div class="flow">
+    <div class="col">
+      <h2>Authoritative sources</h2>
+      <div class="node">
+        <span class="tag built">built</span>
+        <div class="title">eCFR API (live)</div>
+        <div class="desc">45 CFR Part 164 verbatim text, latest issue date, cached by immutable date.</div>
+      </div>
+      <div class="node">
+        <span class="tag planned">planned</span>
+        <div class="title">Interpretation corpus</div>
+        <div class="desc">NIST SP 800-66r2, HHS OCR, AWS HIPAA guidance. Honestly attributed.</div>
+      </div>
+    </div>
+
+    <div class="arrow">&rarr;</div>
+
+    <div class="col">
+      <h2>Grounded core (Go)</h2>
+      <div class="node">
+        <span class="tag built">built</span>
+        <div class="title">cfr</div>
+        <div class="desc">Fetch + parse verbatim sections; citation, version date, source URL on every result.</div>
+      </div>
+      <div class="node">
+        <span class="tag progress">next</span>
+        <div class="title">control catalog</div>
+        <div class="desc">Each Security Rule standard/spec &rarr; Required|Addressable &rarr; AWS mapping &rarr; cited interpretation.</div>
+      </div>
+      <div class="node">
+        <span class="tag progress">next</span>
+        <div class="title">Retriever (interface)</div>
+        <div class="desc">Deterministic, citation-exact lookup. Seam for an optional future semantic layer.</div>
+      </div>
+    </div>
+
+    <div class="arrow">&rarr;</div>
+
+    <div class="col">
+      <h2>Surfaces</h2>
+      <div class="node">
+        <span class="tag progress">next</span>
+        <div class="title">MCP server</div>
+        <div class="desc">Cited guidance tools inside the user's own assistant (no bundled LLM).</div>
+      </div>
+      <div class="node">
+        <span class="tag planned">planned</span>
+        <div class="title">Shift-left checks</div>
+        <div class="desc">Diff-aware change analysis: MCP tool, pre-commit hook, CI/PR gate.</div>
+      </div>
+      <div class="node">
+        <span class="tag planned">planned</span>
+        <div class="title">Report + CLI</div>
+        <div class="desc">Self-grounding cited report; CLI for headless/CI generation.</div>
+      </div>
+    </div>
+
+    <div class="arrow">&rarr;</div>
+
+    <div class="col">
+      <h2>People</h2>
+      <div class="node">
+        <div class="title">Developer</div>
+        <div class="desc">MCP server in their AI assistant, in-workflow.</div>
+      </div>
+      <div class="node">
+        <div class="title">AWS Solutions Architect</div>
+        <div class="desc">Same MCP server in Kiro while advising the customer.</div>
+      </div>
+      <div class="node">
+        <div class="title">Compliance officer</div>
+        <div class="desc">Reads the self-grounding report; can paste it into any LLM to ask questions.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="principle">
+    <b>Principle:</b> the user's assistant is the reasoning layer; this system supplies deterministic,
+    citation-exact grounding. Every claim ties to verbatim CFR (<code>cfr</code>) plus attributed
+    interpretation. The tool gives cited guidance and <b>never asserts compliance</b>.
+  </div>
+
+  <div class="legend">
+    <span class="tag built">built</span> shipped &amp; tested
+    <span class="tag progress">next</span> in progress / immediately next
+    <span class="tag planned">planned</span> later iteration
+  </div>
+</body>
+</html>

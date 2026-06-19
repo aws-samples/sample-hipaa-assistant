@@ -1,0 +1,116 @@
+---
+title: "Grounding HIPAA compliance guidance in the Code of Federal Regulations"
+subtitle: "An in-workflow, CFR-grounded tool for AWS healthcare and life-sciences startups"
+author: "Luka Ralic, Solutions Architect, AWS"
+date: "2026-06-18"
+category: ["Healthcare", "Security, Identity & Compliance", "Generative AI"]
+level: "Technical How-to (200)"
+status: "living post — updated as hipaa-agent evolves"
+---
+
+# Grounding HIPAA compliance guidance in the Code of Federal Regulations
+
+In this post, we show how we are building `hipaa-agent`, a low-cost, in-workflow tool that gives
+healthcare and life-sciences (HCLS) startups on AWS guidance on the HIPAA Security Rule that is
+grounded directly in the Code of Federal Regulations (CFR). Every answer is tied to verbatim
+regulation text, the published version date, and a source URL the reader can verify. The tool gives
+cited guidance; it does not, and cannot, guarantee compliance.
+
+This is a living post. We update it as the project advances through its iterations, so you can follow
+the design decisions and the reasoning behind them.
+
+## Why this matters
+
+HCLS startups building on AWS tell us the same things. The shared-responsibility model is the most
+commonly cited point of confusion: AWS secures the cloud, but the customer secures everything they
+build in it. Reaching HIPAA readiness on AWS commonly takes around eight months. Governance, risk, and
+compliance (GRC) platforms often cost between $7,500 and $80,000 per year, which is a real burden for an
+early-stage company. And the risk that actually causes breaches is rarely the regulation itself; it is
+misconfiguration and human error. The 2025 IBM Cost of a Data Breach report puts the average healthcare
+breach at $7.42 million.
+
+Underneath all of this sits an interpretation gap. The Security Rule is written in deliberately flexible
+language: implementation specifications are labeled "Required" or "Addressable," and controls must be
+"reasonable and appropriate" for the organization. Translating that into a specific AWS architecture and
+configuration is exactly the expertise a small team lacks.
+
+## The gap in existing tooling
+
+Today's options sit at the extremes. AWS Config and Security Hub report posture, but they do not show
+the regulation behind a finding, and they assume AWS expertise to interpret. GRC SaaS platforms are
+strong at evidence collection but are expensive, checklist-oriented, and generic across clouds. Open
+source scanners such as Prowler, cdk-nag, and checkov check configuration best practices but are not
+grounded in the regulation. None of them cheaply closes the
+regulation &rarr; architecture &rarr; action gap with verifiable citations.
+
+## Our approach
+
+`hipaa-agent` is built on four principles.
+
+1. **Grounded directly in the CFR.** Regulation text is fetched live and verbatim from the public
+   [eCFR API](https://www.ecfr.gov/developers), never hardcoded or paraphrased. Every result carries its
+   citation, the published version date, and a source URL.
+2. **Deterministic, citation-exact retrieval.** For legal text, you want exact, traceable, reproducible
+   retrieval, not fuzzy similarity. This directly avoids the "citation inadequacy" failure mode that makes
+   general-purpose retrieval unsuitable for regulated work. A clean interface leaves room to add a semantic
+   layer over the larger interpretation corpus later.
+3. **Bring your own assistant.** The reasoning layer is the AI assistant the user already runs (Kiro,
+   Amazon Q, Claude, Cline). `hipaa-agent` ships no model, so it costs almost nothing to operate and keeps a
+   small, auditable surface. The assistant calls deterministic tools; the tools enforce the citations.
+4. **Shift compliance left.** Beyond explaining the regulation, the tool is designed to catch code and
+   system changes that would introduce a HIPAA gap before they ship, through diff-aware checks in the IDE,
+   a pre-commit hook, and a CI gate.
+
+## How it works
+
+```
+eCFR (live) + interpretation corpus  ->  grounded core (Go)  ->  MCP server / report / CI  ->  your assistant
+   verbatim CFR, cited                   deterministic,            in your workflow             does the reasoning
+                                          citation-exact
+```
+
+The first component, the `cfr` retrieval package, fetches the current published text of a Title 45
+section, parses the verbatim paragraphs, and returns them with everything a reader needs to verify the
+source independently:
+
+- the citation, for example `45 CFR 164.312`
+- the published version date, read from the eCFR currentness metadata
+- a source URL to the official eCFR page
+
+Because regulation text for a given published date never changes, results are cached by immutable date,
+so after the first fetch the tool is fast and works offline.
+
+## Designing for trust
+
+Credibility is the product, so we encode it as engineering constraints rather than good intentions:
+
+- The regulation text is never authored by us; it is always the live eCFR text.
+- "Required" versus "Addressable" is read from the regulation, not asserted by the tool. As we add the
+  control catalog that maps each standard to AWS services, an automated test cross-checks every
+  designation in our catalog against the verbatim CFR text, so a mislabeling fails the build.
+- The compliance report we generate is self-grounding: it carries the verbatim CFR text and citations
+  inline, so a compliance officer can read it directly or paste it into any LLM without the grounding
+  being lost.
+- The tool never says "compliant." It provides cited guidance, not legal advice.
+
+## What's next
+
+The project ships in iterations, each one usable on its own:
+
+1. Grounded core and guidance: live eCFR retrieval, the control catalog, and an MCP server. (In progress.)
+2. Shift-left change analysis: diff-aware checks as an MCP tool, a pre-commit hook, and a CI gate.
+3. Existing-state posture and the self-grounding compliance report.
+4. Polish and reach: broader regulation scope, an optional web view, and hardened packaging.
+
+We will update this post as each iteration lands.
+
+## Conclusion
+
+HIPAA readiness should not require a five-figure platform or a compliance specialist on staff just to
+understand what the regulation asks. By grounding guidance directly in the CFR, keeping the reasoning in
+the assistant the team already uses, and shifting checks left into the development workflow,
+`hipaa-agent` aims to make credible, verifiable HIPAA Security Rule guidance accessible to any startup
+building on AWS.
+
+*`hipaa-agent` provides cited guidance, not legal advice, and does not guarantee HIPAA compliance.
+Confirm compliance with qualified counsel and your security and privacy officers.*
