@@ -11,12 +11,12 @@ import (
 	"os"
 	"runtime/debug"
 
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/catalog"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/cfr"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/mcp"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/report"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/retrieval"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/scan"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/mcp"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/report"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/retrieval"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
 
 const disclaimer = "Guidance only. Not legal advice; does not guarantee HIPAA compliance."

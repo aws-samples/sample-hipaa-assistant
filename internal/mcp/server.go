@@ -13,13 +13,13 @@ import (
 	"io"
 	"strings"
 
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/arch"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/catalog"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/cfr"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/code"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/iac"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/report"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/retrieval"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/arch"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/code"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/report"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/retrieval"
 )
 
 const (

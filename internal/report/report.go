@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/catalog"
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/cfr"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
 )
 
 const disclaimer = "Guidance only. This is not legal advice and does not guarantee HIPAA compliance. " +

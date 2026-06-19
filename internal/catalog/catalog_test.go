@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.aws.dev/lralic/sample-hipaa-assistant/internal/cfr"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
 )
 
 func TestControlsWellFormed(t *testing.T) {

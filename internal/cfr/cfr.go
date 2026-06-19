@@ -26,7 +26,7 @@ import (
 
 const (
 	ecfrBaseURL     = "https://www.ecfr.gov"
-	userAgentHeader = "hipaa-assistant (HIPAA compliance guidance; +https://gitlab.aws.dev/lralic/sample-hipaa-assistant)"
+	userAgentHeader = "hipaa-assistant (HIPAA compliance guidance; +https://github.com/aws-samples/sample-hipaa-assistant)"
 	publicWelfare   = "45" // CFR Title 45 (Public Welfare) contains the HIPAA rules.
 )
 
