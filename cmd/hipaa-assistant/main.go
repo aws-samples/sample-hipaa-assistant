@@ -105,12 +105,13 @@ func runScan(args []string) int {
 		"exit non-zero (1) when potential issues are found; for CI and pre-commit gates")
 	verbose := flags.Bool("verbose", false,
 		"include the full issue, remediation, and verify link for each finding")
+	format := flags.String("format", "text", "output format: text, json, or sarif")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant scan [--fail-on-findings] [--verbose] <file|dir>...")
+		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant scan [--fail-on-findings] [--verbose] [--format text|json|sarif] <file|dir>...")
 		return 2
 	}
 
@@ -120,11 +121,42 @@ func runScan(args []string) int {
 		return 2
 	}
 
-	hasFindings := printScanText(results, *verbose)
-	if hasFindings && *failOnFindings {
+	switch *format {
+	case "text", "":
+		printScanText(results, *verbose)
+	case "json":
+		out, err := scan.JSON(results)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+			return 2
+		}
+		fmt.Println(out)
+	case "sarif":
+		out, err := scan.SARIF(results, buildVersion())
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+			return 2
+		}
+		fmt.Println(out)
+	default:
+		fmt.Fprintf(os.Stderr, "hipaa-assistant: unknown format %q (use text, json, or sarif)\n", *format)
+		return 2
+	}
+
+	if scanHasFindings(results) && *failOnFindings {
 		return 1
 	}
 	return 0
+}
+
+// scanHasFindings reports whether any scanned file produced a finding.
+func scanHasFindings(results []scan.Result) bool {
+	for _, r := range results {
+		if len(r.Findings) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // printScanText renders scan results: a summary line, resource-level findings
