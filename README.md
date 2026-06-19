@@ -55,7 +55,7 @@ Early and built in iterations; each iteration ships something usable.
 |---|---|---|
 | 1 | Grounded core + guidance: live eCFR retrieval, control catalog, MCP server | core usable |
 | 2 | Shift-left change analysis: diff-aware checks (MCP tool, pre-commit, CI gate) | usable (IaC, code, architecture, gate) |
-| 3 | Existing-state posture + self-grounding compliance report | report usable; live posture planned |
+| 3 | Existing-state posture + self-grounding compliance report | report usable; live posture (review_posture) usable |
 | 4 | Polish and reach: broader scope, optional web view, hardened packaging | planned |
 
 **Current regulation scope:** the HIPAA Security Rule, 45 CFR Part 164 Subpart C (§164.302–164.318),
@@ -104,6 +104,13 @@ components and calls `review_architecture`, which returns the HIPAA Security Rul
 to that architecture and what to verify, cited to the regulation. A diagram shows topology, not
 configuration, so this is advisory: it tells you what to confirm, never that the architecture is
 compliant. The tool never sees the image; your assistant's vision extracts the components.
+
+## Review live posture
+
+To review resources already deployed in an account, gather their configuration read-only (for example
+with the AWS MCP Server) and ask your assistant to call `review_posture`. `hipaa-agent` runs the same
+cited rules over the live resources and **never handles your credentials**: the gathering stays in your
+assistant under your own IAM, ideally restricted to read-only.
 
 ## Scan infrastructure-as-code
 
