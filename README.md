@@ -53,7 +53,7 @@ Early and built in iterations; each iteration ships something usable.
 
 | Iteration | Scope | State |
 |---|---|---|
-| 1 | Grounded core + guidance: live eCFR retrieval, control catalog, MCP server | in progress |
+| 1 | Grounded core + guidance: live eCFR retrieval, control catalog, MCP server | core usable |
 | 2 | Shift-left change analysis: diff-aware checks (MCP tool, pre-commit, CI gate) | planned |
 | 3 | Existing-state posture + self-grounding compliance report | planned |
 | 4 | Polish and reach: broader scope, optional web view, hardened packaging | planned |
@@ -65,6 +65,28 @@ the part that is technically actionable on AWS. Scope widens in later iterations
 
 - Go 1.26+ (to build from source)
 - Network access to `www.ecfr.gov` on first run (results are then cached locally and work offline)
+
+## Use it in your assistant (MCP)
+
+Build the binary and point any MCP-capable assistant (Kiro, Amazon Q, Claude, Cline) at it:
+
+```sh
+go build -o hipaa-agent ./cmd/hipaa-agent
+```
+
+Add it to your assistant's MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "hipaa-agent": { "command": "/path/to/hipaa-agent", "args": ["mcp"] }
+  }
+}
+```
+
+Then ask in plain language, for example *"What does HIPAA require for encrypting patient data at
+rest on AWS?"* The assistant calls the `find_controls` and `get_regulation` tools, and every answer
+carries the citation, the published version date, and a source URL you can verify.
 
 ## Build and test
 
