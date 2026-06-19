@@ -3,8 +3,10 @@ package cfr
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // parseSection must turn real eCFR section XML into verbatim, cited text. The
@@ -68,6 +70,25 @@ func TestVerbatimText(t *testing.T) {
 		}
 	}
 }
+func TestIssueDateCache(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "title-45-latest.txt")
+
+	if _, ok := readIssueDate(path); ok {
+		t.Error("expected no cached date before write")
+	}
+	writeIssueDate(path, "2026-06-17")
+	if date, ok := readIssueDate(path); !ok || date != "2026-06-17" {
+		t.Errorf("readIssueDate = %q,%v; want 2026-06-17,true", date, ok)
+	}
+	if date, ok := readFreshIssueDate(path, time.Hour); !ok || date != "2026-06-17" {
+		t.Errorf("readFreshIssueDate (fresh) = %q,%v; want 2026-06-17,true", date, ok)
+	}
+	// A zero TTL makes any cached file too old, so the network would be used.
+	if _, ok := readFreshIssueDate(path, 0); ok {
+		t.Error("expected stale result with zero TTL")
+	}
+}
+
 
 func TestPartOf(t *testing.T) {
 	cases := []struct{ section, want string }{

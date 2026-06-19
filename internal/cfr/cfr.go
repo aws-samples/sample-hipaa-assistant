@@ -28,6 +28,7 @@ const (
 	ecfrBaseURL     = "https://www.ecfr.gov"
 	userAgentHeader = "hipaa-assistant (HIPAA compliance guidance; +https://github.com/aws-samples/sample-hipaa-assistant)"
 	publicWelfare   = "45" // CFR Title 45 (Public Welfare) contains the HIPAA rules.
+	issueDateTTL    = 24 * time.Hour
 )
 
 // Section is the verbatim text of one CFR section as published on a date.
@@ -82,6 +83,30 @@ func (c *Client) latestIssueDate(ctx context.Context) (string, error) {
 	if c.latestIssue != "" {
 		return c.latestIssue, nil
 	}
+	datePath := filepath.Join(c.cacheDir, "title-"+publicWelfare+"-latest.txt")
+	// A recently cached date avoids any network call; the heavy section text is
+	// cached separately by immutable issue date.
+	if date, ok := readFreshIssueDate(datePath, issueDateTTL); ok {
+		c.latestIssue = date
+		return date, nil
+	}
+	date, err := c.fetchLatestIssueDate(ctx)
+	if err != nil {
+		// Offline fallback: any previously cached date keeps the tool working
+		// (and still correct, since past issues are immutable).
+		if stale, ok := readIssueDate(datePath); ok {
+			c.latestIssue = stale
+			return stale, nil
+		}
+		return "", err
+	}
+	writeIssueDate(datePath, date)
+	c.latestIssue = date
+	return date, nil
+}
+
+// fetchLatestIssueDate asks eCFR for the latest published issue date of Title 45.
+func (c *Client) fetchLatestIssueDate(ctx context.Context) (string, error) {
 	titlesJSON, err := c.get(ctx, ecfrBaseURL+"/api/versioner/v1/titles.json")
 	if err != nil {
 		return "", err
@@ -97,11 +122,40 @@ func (c *Client) latestIssueDate(ctx context.Context) (string, error) {
 	}
 	for _, entry := range titles.Titles {
 		if strconv.Itoa(entry.Number) == publicWelfare && entry.LatestIssueDate != "" {
-			c.latestIssue = entry.LatestIssueDate
-			return c.latestIssue, nil
+			return entry.LatestIssueDate, nil
 		}
 	}
 	return "", fmt.Errorf("eCFR titles: no issue date for title %s", publicWelfare)
+}
+
+// readIssueDate returns the cached issue date at path, if present and non-empty.
+func readIssueDate(path string) (string, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	if date := strings.TrimSpace(string(data)); date != "" {
+		return date, true
+	}
+	return "", false
+}
+
+// readFreshIssueDate returns the cached issue date only if the cache file is
+// younger than ttl, so the latest date is re-checked at most once per ttl while
+// repeated runs in between need no network.
+func readFreshIssueDate(path string, ttl time.Duration) (string, bool) {
+	info, err := os.Stat(path)
+	if err != nil || time.Since(info.ModTime()) > ttl {
+		return "", false
+	}
+	return readIssueDate(path)
+}
+
+// writeIssueDate caches the latest issue date (best effort).
+func writeIssueDate(path, date string) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+		_ = os.WriteFile(path, []byte(date), 0o644)
+	}
 }
 
 func (c *Client) fetchSectionXML(ctx context.Context, issueDate, section string) ([]byte, error) {
