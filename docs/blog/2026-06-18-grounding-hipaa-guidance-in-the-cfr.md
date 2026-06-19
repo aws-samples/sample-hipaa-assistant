@@ -122,6 +122,10 @@ onto living sources, and we confirmed the design stays complementary to AWS Cont
 lifecycle) and the AWS MCP Server (live AWS access we compose with for posture scanning, rather than
 handling credentials ourselves).
 
+**Iteration 2 progress.** The scanner now covers CloudFormation (JSON and YAML) and Terraform, and the
+CLI scans files or directories with an opt-in `--fail-on-findings` exit code. A pre-commit hook and a
+CI gate let a team catch a change that could introduce a HIPAA compliance risk before it ships.
+
 ## Sources
 
 - HIPAA Security Rule, 45 CFR Part 164 Subpart C, via the eCFR API (the verbatim text this tool
