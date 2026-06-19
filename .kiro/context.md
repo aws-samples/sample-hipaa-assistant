@@ -84,3 +84,33 @@ Base: https://www.ecfr.gov  (public, no auth; set a descriptive User-Agent)
 ## Build status
 - [in progress] Iteration 1: cfr package (eCFR client + XML parse), control catalog, retriever
   interface + lexical retriever, MCP server, tests, README.
+
+## AWS Continuum (researched 2026-06-18) and its bearing on hipaa-agent
+AWS Continuum (announced 2026-06-17, gated preview) = AI-native, frontier-model code-vulnerability
+lifecycle service: Discovery -> Prioritization -> Validation (sandbox exploit proof) -> Remediation
+(validated patch + blast radius/rollback). Graduated trust (learn -> enforce). Absorbed AWS Security
+Agent (pen test + code scan); added STRIDE threat modeling. Enterprise, AWS-hosted, expensive.
+Impact on us: DIFFERENT AXIS (vulnerability/exploit vs regulatory-compliance grounding) so STAY IN
+LANE; do NOT become a vuln scanner. It validates shift-left + graduated trust (adopt learn->enforce
+framing). Different segment/cost reinforces our ~$0 BYO-agent startup niche. Complementary: we are the
+CFR-grounded HIPAA lens any agent (incl. Continuum-style) can consume. WATCH: if Continuum adds
+CFR-cited compliance mapping, our edge = verbatim-CFR grounding + test-enforced credibility + open/BYO.
+Positioning to bake into docs: hipaa-agent is the regulatory-compliance-grounding layer, NOT a
+vulnerability scanner, complementary to security tools.
+
+## Iteration 2 design (shift-left analysis) — CONFIRMED with user 2026-06-18
+Interaction model: ONE product, two surfaces. The user's assistant is the perception+conversation
+layer (multimodal: reads code/IaC in workspace, sees architecture images, talks to user); hipaa-agent
+is the grounded analysis layer. Division of labor CONFIRMED by user:
+- IaC review = DETERMINISTIC structural analysis by hipaa-agent (highest precision/credibility).
+- Code review = assistant-led judgment + our light deterministic checks + grounding.
+- Architecture image = assistant vision extracts components -> our cited gap-analysis tool. We never
+  process pixels (no model).
+- General Q&A = built (find_controls/get_regulation).
+Findings are advisory, cited to a control + verbatim CFR, NEVER "non-compliant"; flag candidates for
+human judgment (we cannot know which resources touch ePHI).
+Sequence: 2a IaC scan (Terraform + CloudFormation) -> 2b diff-aware (pre-commit + CI gate) ->
+2c code review -> 2d architecture-image. Then iteration 3: live posture + compliance report.
+Scanner architecture: normalize IaC to []Resource{Name,Type,Properties} -> parser-agnostic cited
+rules -> []Finding. Parsers are pluggable so adding CFN-YAML/Terraform doesn't touch rules.
+First increment: CFN JSON (zero deps) + starter rules; then CFN YAML (yaml.v3) + Terraform (hcl/v2).
