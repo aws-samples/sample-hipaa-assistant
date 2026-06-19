@@ -1,21 +1,47 @@
 # Changelog
 
-All notable changes to `hipaa-assistant` are documented here.
+All notable changes to `hipaa-assistant` are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 The HIPAA regulation text itself is always fetched live from the eCFR API, so it stays current
-**without a release**. Entries below cover code, control-catalog, rule, and scope changes, which are
-the things a new version delivers.
+**without a release**. Entries below cover code, control-catalog, rule, parser, and scope changes,
+which are the things a new version delivers.
 
 ## [Unreleased]
 
 ### Added
-- Live, verbatim eCFR retrieval (`internal/cfr`) with citation, published version date, and source URL.
-- HIPAA Security Rule control catalog for 45 CFR 164.312 with AWS service mappings and cited, current sources.
-- Deterministic lexical retriever behind a `Retriever` interface (seam for a future semantic layer).
-- MCP server (stdio) with tools `find_controls`, `get_regulation`, and `scan_iac`.
-- Infrastructure-as-code scanning: CloudFormation (JSON and YAML) and Terraform, with advisory,
-  cited findings and concrete remediation (including the Required vs Addressable nuance).
-- `hipaa-assistant scan` CLI and `hipaa-assistant version`.
+- Live, verbatim eCFR retrieval (`internal/cfr`) with citation, published version date, and source URL;
+  results cached by immutable issue date, so the tool is fast and works offline after the first fetch.
+- HIPAA Security Rule control catalog for 45 CFR 164.312 (Technical Safeguards) with AWS service mappings
+  and cited, current sources (NIST SP 800-66 Rev. 2, AWS HIPAA Compliance, AWS HIPAA Eligible Services).
+- Deterministic lexical retriever behind a `Retriever` interface (a seam for a future semantic layer).
+- MCP server (stdio, JSON-RPC 2.0) exposing seven tools: `find_controls`, `get_regulation`, `scan_iac`,
+  `review_code`, `review_architecture`, `review_posture`, and `generate_report`. Every tool result carries
+  the disclaimer plus the verbatim, cited regulation text.
+- `review_posture`: reviews already-deployed resources without ever handling credentials (the assistant
+  gathers configuration read-only, for example via the AWS MCP Server, and the same cited rules run over it).
+- Infrastructure-as-code scanning for CloudFormation (JSON and YAML) and Terraform (HCL), with advisory,
+  cited findings and concrete remediation, including the Required vs Addressable nuance.
+- Application source review (`internal/code`) for a small set of high-signal patterns: disabled TLS
+  verification, weak cryptography, hardcoded credentials, and ePHI written to logs.
+- Architecture review (`internal/arch`): maps assistant-identified diagram components to the applicable
+  Technical Safeguards and what to verify.
+- Self-grounding compliance reports in HTML, Markdown, and CSV (`internal/report`); HTML embeds a
+  client-side "Download CSV" button.
+- CLI: `hipaa-assistant mcp | scan [--fail-on-findings] | report [--format html|md|csv] [--out] | version`,
+  plus a pre-commit hook and a CI gate driven by `--fail-on-findings`.
+- Release tooling: GoReleaser v2 and a GitHub Actions workflow that publishes binaries with SLSA
+  build-provenance attestation; version is reported via ldflags or the embedded Go build info.
+
+### Security
+- CSV report fields are guarded against spreadsheet formula injection (a leading `=`, `+`, `-`, `@`, or
+  control character is neutralized). HTML report output is escaped.
+
+### Fixed
+- `scan` now fails loudly when an **explicitly named** file does not parse as infrastructure-as-code
+  (exit code 2) instead of reporting it as a clean pass; files discovered by walking a directory are
+  still skipped silently so mixed-content directories scan cleanly.
+- eCFR retrieval derives the CFR part from the requested section instead of assuming part 164.
 
 ### Notes
 - A credibility audit re-anchored references onto living sources and corrected service mappings.
