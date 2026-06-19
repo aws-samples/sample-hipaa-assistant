@@ -75,13 +75,13 @@ Instead of `go install`:
 ```sh
 git clone https://github.com/aws-samples/sample-hipaa-assistant.git
 cd sample-hipaa-assistant
-go build -o hipaa-assistant ./cmd/hipaa-assistant
 
-# run it locally...
+# build and run locally...
+go build -o hipaa-assistant ./cmd/hipaa-assistant
 ./hipaa-assistant scan path/to/template.yaml
 
-# ...or add it to your PATH to run `hipaa-assistant` from anywhere
-sudo mv hipaa-assistant /usr/local/bin/
+# ...or build straight into your Go bin so `hipaa-assistant` is on your PATH (no sudo)
+go build -o "$(go env GOPATH)/bin/hipaa-assistant" ./cmd/hipaa-assistant
 ```
 
 ## Use it in your assistant (MCP)
