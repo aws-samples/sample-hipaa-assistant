@@ -69,6 +69,20 @@ func TestVerbatimText(t *testing.T) {
 	}
 }
 
+func TestPartOf(t *testing.T) {
+	cases := []struct{ section, want string }{
+		{"164.312", "164"},
+		{"164.308", "164"},
+		{"160.103", "160"},
+		{"164", "164"},
+	}
+	for _, c := range cases {
+		if got := partOf(c.section); got != c.want {
+			t.Errorf("partOf(%q) = %q, want %q", c.section, got, c.want)
+		}
+	}
+}
+
 func TestParseSectionErrors(t *testing.T) {
 	if _, err := ParseSection([]byte("<DIV8></DIV8>"), "2026-06-17", "164.312"); err == nil {
 		t.Error("expected error for a section with no paragraphs")

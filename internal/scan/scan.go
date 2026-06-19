@@ -5,6 +5,7 @@
 package scan
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -23,43 +24,57 @@ var iacExtensions = map[string]bool{".tf": true, ".json": true, ".yaml": true, "
 
 var skipDirs = map[string]bool{".git": true, ".terraform": true, "node_modules": true, "vendor": true}
 
+// file is one path to scan, tagged with how it was supplied. An explicitly
+// named file that fails to parse is a hard error (the user asked for it), while
+// a file discovered by walking a directory is skipped silently so a directory
+// of mixed content scans cleanly.
+type file struct {
+	path     string
+	explicit bool
+}
+
 // Paths scans the given files and directories and returns, for each file that
-// produced findings, its path and findings. Files that do not parse as IaC are
-// skipped so a directory of mixed content scans cleanly. Findings are advisory
-// and cited; this never determines compliance.
+// produced findings, its path and findings. A directory-walked file that does
+// not parse as IaC is skipped; an explicitly named file that does not parse is
+// returned as an error, so a typo'd template can never look like a clean pass.
+// Findings are advisory and cited; this never determines compliance.
 func Paths(paths []string) ([]Result, error) {
 	files, err := gather(paths)
 	if err != nil {
 		return nil, err
 	}
 	var results []Result
-	for _, file := range files {
-		data, err := os.ReadFile(file)
+	for _, f := range files {
+		data, err := os.ReadFile(f.path)
 		if err != nil {
 			return nil, err
 		}
 		findings, err := iac.ScanIaC(data)
 		if err != nil {
-			continue // not parseable as IaC; skip
+			if f.explicit {
+				return nil, fmt.Errorf("scan %s: %w", f.path, err)
+			}
+			continue // discovered file, not parseable as IaC; skip
 		}
 		if len(findings) > 0 {
-			results = append(results, Result{Path: file, Findings: findings})
+			results = append(results, Result{Path: f.path, Findings: findings})
 		}
 	}
 	return results, nil
 }
 
-// gather expands directories (by IaC file extension, skipping noise directories)
-// and passes explicitly named files through unchanged.
-func gather(paths []string) ([]string, error) {
-	var files []string
+// gather expands directories (by IaC file extension, skipping noise directories,
+// each marked non-explicit) and passes explicitly named files through marked
+// explicit.
+func gather(paths []string) ([]file, error) {
+	var files []file
 	for _, p := range paths {
 		info, err := os.Stat(p)
 		if err != nil {
 			return nil, err
 		}
 		if !info.IsDir() {
-			files = append(files, p)
+			files = append(files, file{path: p, explicit: true})
 			continue
 		}
 		walkErr := filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
@@ -73,7 +88,7 @@ func gather(paths []string) ([]string, error) {
 				return nil
 			}
 			if iacExtensions[strings.ToLower(filepath.Ext(path))] {
-				files = append(files, path)
+				files = append(files, file{path: path, explicit: false})
 			}
 			return nil
 		})

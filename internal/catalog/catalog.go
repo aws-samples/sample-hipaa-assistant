@@ -10,6 +10,11 @@
 // as the regulation itself.
 package catalog
 
+import (
+	"fmt"
+	"strings"
+)
+
 // Designation is how the Security Rule classifies a control.
 type Designation string
 
@@ -67,6 +72,16 @@ func ByCitation(citation string) (Control, bool) {
 		}
 	}
 	return Control{}, false
+}
+
+// FormatSources renders attributed sources as "Name (URL); Name (URL)" for
+// inclusion in tool output and reports.
+func FormatSources(sources []Source) string {
+	parts := make([]string, len(sources))
+	for i, s := range sources {
+		parts[i] = fmt.Sprintf("%s (%s)", s.Name, s.URL)
+	}
+	return strings.Join(parts, "; ")
 }
 
 var technicalSafeguards = []Control{

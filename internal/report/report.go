@@ -71,11 +71,7 @@ func citedSections(citations []string) []string {
 }
 
 func formatSources(sources []catalog.Source) string {
-	parts := make([]string, len(sources))
-	for i, s := range sources {
-		parts[i] = fmt.Sprintf("%s (%s)", s.Name, s.URL)
-	}
-	return strings.Join(parts, "; ")
+	return catalog.FormatSources(sources)
 }
 
 // Markdown renders a self-grounding report; verbatim CFR text is appended once.
@@ -118,6 +114,21 @@ func Markdown(ctx context.Context, items []Item, regs Regulations) (string, erro
 	return b.String(), nil
 }
 
+// csvSafe neutralizes spreadsheet formula injection. A spreadsheet treats a
+// cell beginning with =, +, -, @, or a control character as a formula, so any
+// such field (for example a crafted resource name in Source) is prefixed with a
+// single quote. Field quoting and escaping is handled by encoding/csv.
+func csvSafe(field string) string {
+	if field == "" {
+		return field
+	}
+	switch field[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + field
+	}
+	return field
+}
+
 // CSV renders the findings as a table for spreadsheets.
 func CSV(items []Item) (string, error) {
 	var buf bytes.Buffer
@@ -128,6 +139,9 @@ func CSV(items []Item) (string, error) {
 	for _, item := range items {
 		control, _ := catalog.ByCitation(item.Citation)
 		row := []string{item.Source, item.Citation, control.Label, string(control.Designation), item.Issue, item.Remediation}
+		for i, field := range row {
+			row[i] = csvSafe(field)
+		}
 		if err := w.Write(row); err != nil {
 			return "", err
 		}

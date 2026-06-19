@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -44,6 +45,7 @@ type Section struct {
 type Client struct {
 	httpClient  *http.Client
 	cacheDir    string
+	mu          sync.Mutex // guards latestIssue
 	latestIssue string
 }
 
@@ -75,6 +77,8 @@ func (c *Client) Section(ctx context.Context, section string) (*Section, error) 
 }
 
 func (c *Client) latestIssueDate(ctx context.Context) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.latestIssue != "" {
 		return c.latestIssue, nil
 	}
@@ -105,8 +109,8 @@ func (c *Client) fetchSectionXML(ctx context.Context, issueDate, section string)
 	if cached, err := os.ReadFile(cachePath); err == nil {
 		return cached, nil
 	}
-	url := fmt.Sprintf("%s/api/versioner/v1/full/%s/title-%s.xml?part=164&section=%s",
-		ecfrBaseURL, issueDate, publicWelfare, section)
+	url := fmt.Sprintf("%s/api/versioner/v1/full/%s/title-%s.xml?part=%s&section=%s",
+		ecfrBaseURL, issueDate, publicWelfare, partOf(section), section)
 	sectionXML, err := c.get(ctx, url)
 	if err != nil {
 		return nil, err
@@ -115,6 +119,17 @@ func (c *Client) fetchSectionXML(ctx context.Context, issueDate, section string)
 		_ = os.WriteFile(cachePath, sectionXML, 0o644)
 	}
 	return sectionXML, nil
+}
+
+// partOf returns the CFR part a section belongs to: the digits before the first
+// dot (e.g. "164" for "164.312", "160" for "160.103"). The eCFR full-text API
+// requires the part alongside the section, so it must match the section rather
+// than be hardcoded.
+func partOf(section string) string {
+	if i := strings.Index(section, "."); i >= 0 {
+		return section[:i]
+	}
+	return section
 }
 
 func (c *Client) get(ctx context.Context, url string) ([]byte, error) {

@@ -79,6 +79,7 @@ func main() {
 	case "version", "-v", "--version":
 		fmt.Println("hipaa-assistant", buildVersion())
 	case "mcp":
+		mcp.Version = buildVersion()
 		server := mcp.New(cfr.NewClient(), retrieval.NewLexical(catalog.Controls()))
 		if err := server.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)

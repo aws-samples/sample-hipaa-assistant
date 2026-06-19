@@ -69,6 +69,23 @@ func TestCSVHasHeaderAndRowPerItem(t *testing.T) {
 	}
 }
 
+func TestCSVGuardsAgainstFormulaInjection(t *testing.T) {
+	items := []Item{
+		{Source: "=cmd|'/c calc'!A1", Citation: "164.312(b)", Issue: "x", Remediation: "y"},
+	}
+	out, err := CSV(items)
+	if err != nil {
+		t.Fatalf("CSV: %v", err)
+	}
+	records, err := csv.NewReader(strings.NewReader(out)).ReadAll()
+	if err != nil {
+		t.Fatalf("parse csv: %v", err)
+	}
+	if got := records[1][0]; !strings.HasPrefix(got, "'=") {
+		t.Errorf("formula-leading Source field not neutralized: %q", got)
+	}
+}
+
 func TestHTMLIsSelfContainedWithCSVDownload(t *testing.T) {
 	out, err := HTML(context.Background(), sampleItems(), fakeRegs{})
 	if err != nil {

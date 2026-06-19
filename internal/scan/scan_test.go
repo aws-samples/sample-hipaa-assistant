@@ -70,3 +70,30 @@ func TestPathsMissingPathErrors(t *testing.T) {
 		t.Error("expected an error for a missing path")
 	}
 }
+
+// An explicitly named file that does not parse as IaC must fail loudly, so a
+// typo'd template can never be reported as a clean pass.
+func TestPathsExplicitUnparseableFileErrors(t *testing.T) {
+	dir := t.TempDir()
+	broken := write(t, dir, "broken.json", `{"Resorces":{"B":{"Type":"AWS::S3::Bucket"}}}`)
+	if _, err := Paths([]string{broken}); err == nil {
+		t.Error("expected an error for an explicitly named unparseable template")
+	}
+}
+
+// The same unparseable file, when discovered by walking a directory, is skipped
+// silently so mixed-content directories still scan cleanly.
+func TestPathsDiscoveredUnparseableFileSkipped(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "broken.json", `{"Resorces":{"B":{"Type":"AWS::S3::Bucket"}}}`)
+	write(t, dir, "good.json", cfnGaps)
+	results, err := Paths([]string{dir})
+	if err != nil {
+		t.Fatalf("Paths over a directory should skip unparseable files, got: %v", err)
+	}
+	for _, r := range results {
+		if filepath.Base(r.Path) == "broken.json" {
+			t.Error("broken.json should have been skipped, not reported")
+		}
+	}
+}

@@ -24,13 +24,17 @@ import (
 
 const (
 	serverName            = "hipaa-assistant"
-	serverVersion         = "0.1.0"
 	defaultProtocol       = "2024-11-05"
 	disclaimer            = "Guidance only. This is not legal advice and does not guarantee HIPAA compliance."
 	maxLineBytes          = 1 << 20
 	errMethodNotFound int = -32601
 	errInvalidParams  int = -32602
 )
+
+// Version is the server version reported in the MCP initialize handshake. The
+// command sets it from the binary's build version so serverInfo matches the
+// released binary; it defaults to "dev" for tests and unversioned builds.
+var Version = "dev"
 
 // Regulations supplies verbatim CFR section text. cfr.Client satisfies it;
 // tests supply a fake so the server is exercised without a network call.
@@ -126,7 +130,7 @@ func (s *Server) initialize(params json.RawMessage) any {
 	return map[string]any{
 		"protocolVersion": protocol,
 		"capabilities":    map[string]any{"tools": map[string]any{}},
-		"serverInfo":      map[string]any{"name": serverName, "version": serverVersion},
+		"serverInfo":      map[string]any{"name": serverName, "version": Version},
 	}
 }
 
@@ -272,30 +276,40 @@ func (s *Server) findControls(ctx context.Context, query string) map[string]any 
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\nControls relevant to %q:\n", disclaimer, query)
-	sections := map[string]bool{}
+	var sectionsInOrder []string
+	seenSection := map[string]bool{}
 	for _, r := range results {
 		c := r.Control
-		sections[c.Section] = true
+		if !seenSection[c.Section] {
+			seenSection[c.Section] = true
+			sectionsInOrder = append(sectionsInOrder, c.Section)
+		}
 		fmt.Fprintf(&b, "\n[%s] %s (%s)\n  AWS: %s\n  Guidance: %s\n  Sources: %s\n",
 			c.Citation, c.Label, c.Designation,
-			strings.Join(c.AWSServices, ", "), c.Guidance, formatSources(c.Sources))
+			strings.Join(c.AWSServices, ", "), c.Guidance, catalog.FormatSources(c.Sources))
 	}
+	s.appendGrounding(ctx, &b, sectionsInOrder)
+	return textResult(b.String())
+}
 
+// appendGrounding appends the verbatim CFR text for the given sections, in
+// order, so every tool result carries its own citations and can be verified or
+// pasted into any LLM without losing the grounding.
+func (s *Server) appendGrounding(ctx context.Context, b *strings.Builder, sections []string) {
 	b.WriteString("\nVerbatim regulation text:\n")
-	for section := range sections {
+	for _, section := range sections {
 		sec, err := s.regulations.Section(ctx, section)
 		if err != nil {
-			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)
+			fmt.Fprintf(b, "\n(could not retrieve %s: %v)\n", section, err)
 			continue
 		}
 		b.WriteString("\n" + formatSection(sec))
 	}
-	return textResult(b.String())
 }
 
 func (s *Server) scanIaC(ctx context.Context, content string) map[string]any {
 	if strings.TrimSpace(content) == "" {
-		return errorResult("Provide infrastructure-as-code (CloudFormation JSON) to scan.")
+		return errorResult("Provide infrastructure-as-code to scan (CloudFormation JSON/YAML or Terraform HCL).")
 	}
 	findings, err := iac.ScanIaC([]byte(content))
 	if err != nil {
@@ -324,22 +338,14 @@ func (s *Server) findingsResult(ctx context.Context, findings []iac.Finding, emp
 		if control, ok := catalog.ByCitation(f.Citation); ok {
 			fmt.Fprintf(&b, "  Control: %s (%s)\n  AWS: %s\n  Sources: %s\n",
 				control.Label, control.Designation, strings.Join(control.AWSServices, ", "),
-				formatSources(control.Sources))
+				catalog.FormatSources(control.Sources))
 			if !seenSection[control.Section] {
 				seenSection[control.Section] = true
 				sectionsInOrder = append(sectionsInOrder, control.Section)
 			}
 		}
 	}
-	b.WriteString("\nVerbatim regulation text:\n")
-	for _, section := range sectionsInOrder {
-		sec, err := s.regulations.Section(ctx, section)
-		if err != nil {
-			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)
-			continue
-		}
-		b.WriteString("\n" + formatSection(sec))
-	}
+	s.appendGrounding(ctx, &b, sectionsInOrder)
 	return textResult(b.String())
 }
 
@@ -362,7 +368,7 @@ func (s *Server) reviewCode(ctx context.Context, content string) map[string]any 
 			f.Citation, f.Line, f.Snippet, f.Issue, f.Remediation)
 		if control, ok := catalog.ByCitation(f.Citation); ok {
 			fmt.Fprintf(&b, "  Control: %s (%s)\n  Sources: %s\n",
-				control.Label, control.Designation, formatSources(control.Sources))
+				control.Label, control.Designation, catalog.FormatSources(control.Sources))
 			if !seenSection[control.Section] {
 				seenSection[control.Section] = true
 				sectionsInOrder = append(sectionsInOrder, control.Section)
@@ -370,15 +376,7 @@ func (s *Server) reviewCode(ctx context.Context, content string) map[string]any 
 		}
 	}
 
-	b.WriteString("\nVerbatim regulation text:\n")
-	for _, section := range sectionsInOrder {
-		sec, err := s.regulations.Section(ctx, section)
-		if err != nil {
-			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)
-			continue
-		}
-		b.WriteString("\n" + formatSection(sec))
-	}
+	s.appendGrounding(ctx, &b, sectionsInOrder)
 	return textResult(b.String())
 }
 
@@ -397,7 +395,7 @@ func (s *Server) reviewArchitecture(ctx context.Context, components []string) ma
 		fmt.Fprintf(&b, "\n[%s] %s", n.Citation, n.Reason)
 		if control, ok := catalog.ByCitation(n.Citation); ok {
 			fmt.Fprintf(&b, "\n  Control: %s (%s)\n  Sources: %s\n",
-				control.Label, control.Designation, formatSources(control.Sources))
+				control.Label, control.Designation, catalog.FormatSources(control.Sources))
 			if !seenSection[control.Section] {
 				seenSection[control.Section] = true
 				sectionsInOrder = append(sectionsInOrder, control.Section)
@@ -407,15 +405,7 @@ func (s *Server) reviewArchitecture(ctx context.Context, components []string) ma
 		}
 	}
 
-	b.WriteString("\nVerbatim regulation text:\n")
-	for _, section := range sectionsInOrder {
-		sec, err := s.regulations.Section(ctx, section)
-		if err != nil {
-			fmt.Fprintf(&b, "\n(could not retrieve %s: %v)\n", section, err)
-			continue
-		}
-		b.WriteString("\n" + formatSection(sec))
-	}
+	s.appendGrounding(ctx, &b, sectionsInOrder)
 	return textResult(b.String())
 }
 
@@ -467,12 +457,4 @@ func formatSection(sec *cfr.Section) string {
 		disclaimer, sec.Heading, sec.Citation, sec.VersionDate, sec.SourceURL,
 		strings.Join(sec.Paragraphs, "\n\n"))
 	return b.String()
-}
-
-func formatSources(sources []catalog.Source) string {
-	parts := make([]string, len(sources))
-	for i, s := range sources {
-		parts[i] = fmt.Sprintf("%s (%s)", s.Name, s.URL)
-	}
-	return strings.Join(parts, "; ")
 }
