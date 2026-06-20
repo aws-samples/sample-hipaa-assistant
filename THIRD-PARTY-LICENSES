@@ -9,6 +9,8 @@ and at its source. Exact versions are pinned in `go.mod` / `go.sum`.
 |---|---|---|
 | github.com/agext/levenshtein | v1.2.1 | Apache-2.0 |
 | github.com/apparentlymart/go-textseg/v15 | v15.0.0 | MIT |
+| github.com/aws/aws-sdk-go-v2 (config, credentials, bedrockruntime, sso, sts, and related submodules) | v1.x | Apache-2.0 |
+| github.com/aws/smithy-go | v1.27.1 | Apache-2.0 |
 | github.com/google/jsonschema-go | v0.4.3 | MIT |
 | github.com/hashicorp/hcl/v2 | v2.24.0 | MPL-2.0 |
 | github.com/mitchellh/go-wordwrap | v1.0.1 | MIT |
@@ -26,6 +28,10 @@ The official Model Context Protocol Go SDK (`github.com/modelcontextprotocol/go-
 server transport and protocol handling; its dependencies (`google/jsonschema-go`, `segmentio/asm`,
 `segmentio/encoding`, `yosida95/uritemplate/v3`, `golang.org/x/oauth2`, `golang.org/x/sys`) are all
 permissive (MIT / BSD-3-Clause).
+
+The AWS SDK for Go v2 (`github.com/aws/aws-sdk-go-v2` and its submodules) and `github.com/aws/smithy-go`
+are pulled in only by the `review-code` command, which calls Amazon Bedrock; both are Apache-2.0. `scan`,
+`report`, and the MCP server do not exercise them. Exact per-module versions are pinned in `go.mod`/`go.sum`.
 
 ## Note on MPL-2.0
 
