@@ -17,11 +17,9 @@ and AWS Security Hub for continuous, live coverage of deployed resources.
 
 ## Prerequisites
 
-- [Go](https://go.dev/dl/) 1.26+ to build from source (or download a prebuilt release binary).
-- An MCP-capable assistant — Kiro, or another MCP client such as Claude — for the conversational tools. The
-  `scan` and `report` commands run standalone, no assistant required.
-- Outbound access to `www.ecfr.gov` on first fetch (then cached). `scan` and `report` need no AWS account or
-  credentials; `review-code` is the exception — it calls Amazon Bedrock (see below).
+- [Go](https://go.dev/dl/) 1.26+ (or a prebuilt release binary).
+- For the conversational tools, an MCP client — Kiro, or another such as Claude. `scan` and `report` run standalone.
+- First run fetches CFR text from `www.ecfr.gov` (then cached). `scan`/`report` need no AWS credentials; `review-code` calls Amazon Bedrock (see below).
 
 ## Quick start
 
@@ -33,8 +31,7 @@ With Go 1.26+:
 go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
 ```
 
-This installs to `$(go env GOPATH)/bin` (usually `~/go/bin`). Go does not add that to your `PATH`, so if
-`hipaa-assistant` is "not found", add it once (macOS/Linux with zsh — use `~/.bashrc` for bash):
+Installs to `$(go env GOPATH)/bin` (usually `~/go/bin`). If `hipaa-assistant` is "not found", add it to your `PATH` (zsh; use `~/.bashrc` for bash):
 
 ```sh
 echo 'export PATH="$HOME/go/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
@@ -54,7 +51,7 @@ $ hipaa-assistant scan template.yaml
 Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
 
 2 potential issue(s) across 1 file(s): 1 on resources, 1 account-level.
-Re-run with --verbose for remediation and the citation link, or `report` for a full document.
+Re-run with --verbose for full remediation and citation links, or `hipaa-assistant report <path>` for a shareable document.
 
 template.yaml
   [164.312(a)(2)(iv)] PatientData (AWS::S3::Bucket) — S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
@@ -65,15 +62,7 @@ Account-level
 Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
 ```
 
-### Scan AWS CDK
-
-CDK source is not scanned directly — synthesize first, then scan the output directory (`cdk synth` reports
-where it wrote the templates; the default is `cdk.out/`):
-
-```sh
-cdk synth
-hipaa-assistant scan cdk.out/
-```
+> AWS CDK: run `cdk synth` first, then `hipaa-assistant scan cdk.out/` — CDK isn't scanned directly.
 
 ### Review application code
 
@@ -135,9 +124,7 @@ Where this `mcpServers` block goes (it is the same for each):
 - **Claude Desktop** — `claude_desktop_config.json` (Settings → Developer → Edit Config).
 - **Claude Code** — `.mcp.json` in your project, or run `claude mcp add hipaa-assistant /path/to/hipaa-assistant mcp`.
 
-`command` must be a local executable (the assistant runs it over stdio), not a URL. Use the binary from
-`go install` (at `$(go env GOPATH)/bin/hipaa-assistant`) or a `go build` (see Quick start), and give its
-**absolute path**.
+`command` must be the **absolute path** to a local executable (run over stdio, not a URL) — e.g. `$(go env GOPATH)/bin/hipaa-assistant` from `go install`.
 
 Then ask in plain language — for example *"What does HIPAA require for encrypting patient data at rest on
 AWS?"*, *"Scan this CloudFormation for HIPAA gaps: …"*, or *"What should I check in this client code before
@@ -152,27 +139,6 @@ it handles patient data?"* Every answer carries the citation, version date, and 
 | `review_architecture` | Map diagram components to the controls that apply and what to verify. |
 | `review_posture` | Review already-deployed resources, gathered read-only — no credentials handled. |
 | `generate_report` | Produce a shareable findings report (cited to eCFR) for a compliance officer. |
-
-## What it checks
-
-Findings are advisory and cited to a control, with concrete remediation — candidates for review, never a
-"compliant" verdict. CloudFormation (JSON/YAML) and Terraform are supported; a rule exists only where the
-state is observable in the template.
-
-- **Encryption at rest** (§164.312(a)(2)(iv)) — S3, RDS, EBS, DynamoDB, Aurora, Neptune, MemoryDB,
-  OpenSearch, SageMaker, Bedrock/AgentCore, Kendra, and the HCLS ePHI stores HealthLake (FHIR),
-  HealthImaging (DICOM), and HealthOmics.
-- **Encryption in transit** (§164.312(e)(2)(ii)) — OpenSearch HTTPS/node-to-node, MemoryDB TLS.
-- **Access control / network exposure** (§164.312(a)(1)) — public RDS, open `0.0.0.0/0` security groups,
-  SageMaker/AgentCore internet exposure.
-- **Audit controls** (§164.312(b)) — CloudTrail.
-- **Data backup** (§164.308(a)(7)(ii)(A)) — RDS/Aurora/Neptune automated backups, DynamoDB point-in-time
-  recovery.
-- **Business associate / service eligibility** (§164.308(b)(1)) — flags any service not on the AWS HIPAA
-  Eligible Services list, with a standing reminder to confirm your AWS BAA.
-
-For services encrypted by default, a missing customer-managed key is flagged as an Addressable item, not as
-"unencrypted."
 
 ## Shift left (pre-commit and CI)
 
@@ -203,7 +169,10 @@ to a compliance officer.
 
 ## Scope
 
-The **HIPAA Security Rule (45 CFR Part 164 Subpart C)**, limited to what is verifiable from AWS configuration.
+The **HIPAA Security Rule (45 CFR Part 164 Subpart C)**, limited to what is verifiable from AWS
+configuration. `scan` flags encryption (at rest and in transit), public/network exposure, audit logging,
+backups, and non-HIPAA-eligible services — only where the state is observable in the template (CloudFormation
+or Terraform). Findings are cited candidates for review, never a "compliant" verdict.
 
 - **In scope:** Technical Safeguards (§164.312); the §164.308(a)(7) contingency plan (data backup scanned in IaC, the rest as cited guidance); business-associate / service-eligibility (§164.308(b)(1)).
 - **Out of scope:** the Privacy Rule, Breach Notification, and process-based safeguards.
