@@ -24,13 +24,51 @@ var iacExtensions = map[string]bool{".tf": true, ".json": true, ".yaml": true, "
 
 var skipDirs = map[string]bool{".git": true, ".terraform": true, "node_modules": true, "vendor": true}
 
-// file is one path to scan, tagged with how it was supplied. An explicitly
-// named file that fails to parse is a hard error (the user asked for it), while
-// a file discovered by walking a directory is skipped silently so a directory
-// of mixed content scans cleanly.
-type file struct {
-	path     string
-	explicit bool
+// File is a path to scan, tagged with how it was supplied. An explicitly named
+// file that fails to parse is a hard error (the user asked for it), while a file
+// discovered by walking a directory is skipped silently so a directory of mixed
+// content scans cleanly.
+type File struct {
+	Path     string
+	Explicit bool
+}
+
+// Walk expands the given paths into files: each explicitly named file passes
+// through (Explicit true, regardless of extension), and each directory is walked
+// for files whose lowercased extension is in exts (Explicit false), skipping
+// noise directories. It is shared by IaC scanning and source-code review, which
+// pass different extension sets.
+func Walk(paths []string, exts map[string]bool) ([]File, error) {
+	var files []File
+	for _, p := range paths {
+		info, err := os.Stat(p)
+		if err != nil {
+			return nil, err
+		}
+		if !info.IsDir() {
+			files = append(files, File{Path: p, Explicit: true})
+			continue
+		}
+		walkErr := filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if skipDirs[d.Name()] {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if exts[strings.ToLower(filepath.Ext(path))] {
+				files = append(files, File{Path: path, Explicit: false})
+			}
+			return nil
+		})
+		if walkErr != nil {
+			return nil, walkErr
+		}
+	}
+	return files, nil
 }
 
 // AccountScope is the Result.Path used for account-level findings (for example
@@ -47,7 +85,7 @@ const AccountScope = "(account-level)"
 // can never look like a clean pass. Findings are advisory and cited; this never
 // determines compliance.
 func Paths(paths []string) ([]Result, error) {
-	files, err := gather(paths)
+	files, err := Walk(paths, iacExtensions)
 	if err != nil {
 		return nil, err
 	}
@@ -55,14 +93,14 @@ func Paths(paths []string) ([]Result, error) {
 	var account []iac.Finding
 	accountSeen := map[string]bool{}
 	for _, f := range files {
-		data, err := os.ReadFile(f.path)
+		data, err := os.ReadFile(f.Path)
 		if err != nil {
 			return nil, err
 		}
 		findings, err := iac.ScanIaC(data)
 		if err != nil {
-			if f.explicit {
-				return nil, fmt.Errorf("scan %s: %w", f.path, err)
+			if f.Explicit {
+				return nil, fmt.Errorf("scan %s: %w", f.Path, err)
 			}
 			continue // discovered file, not parseable as IaC; skip
 		}
@@ -78,47 +116,11 @@ func Paths(paths []string) ([]Result, error) {
 			resourceLevel = append(resourceLevel, fd)
 		}
 		if len(resourceLevel) > 0 {
-			results = append(results, Result{Path: f.path, Findings: resourceLevel})
+			results = append(results, Result{Path: f.Path, Findings: resourceLevel})
 		}
 	}
 	if len(account) > 0 {
 		results = append(results, Result{Path: AccountScope, Findings: account})
 	}
 	return results, nil
-}
-
-// gather expands directories (by IaC file extension, skipping noise directories,
-// each marked non-explicit) and passes explicitly named files through marked
-// explicit.
-func gather(paths []string) ([]file, error) {
-	var files []file
-	for _, p := range paths {
-		info, err := os.Stat(p)
-		if err != nil {
-			return nil, err
-		}
-		if !info.IsDir() {
-			files = append(files, file{path: p, explicit: true})
-			continue
-		}
-		walkErr := filepath.WalkDir(p, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				if skipDirs[d.Name()] {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if iacExtensions[strings.ToLower(filepath.Ext(path))] {
-				files = append(files, file{path: path, explicit: false})
-			}
-			return nil
-		})
-		if walkErr != nil {
-			return nil, walkErr
-		}
-	}
-	return files, nil
 }
