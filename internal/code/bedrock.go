@@ -75,10 +75,10 @@ func systemPrompt() string {
 	b.WriteString("You are a HIPAA Security Rule code reviewer for software that may handle electronic protected health information (ePHI). ")
 	b.WriteString("Report ONLY issues that match one of these concerns; do not invent other categories:\n")
 	for _, c := range Concerns() {
-		fmt.Fprintf(&b, "- [%s] %s: %s\n", c.Citation, c.Topic, c.LookFor)
+		fmt.Fprintf(&b, "- %s (%s): %s\n", c.Citation, c.Topic, c.LookFor)
 	}
 	b.WriteString("\nReturn ONLY a JSON array, no prose and no markdown fences. Each element is an object with: ")
-	b.WriteString(`"citation" (exactly one of the citations above), "line" (integer line number), `)
+	b.WriteString(`"citation" (exactly one of the citation codes above, with no brackets, e.g. 164.312(e)(1)), "line" (integer line number), `)
 	b.WriteString(`"quote" (a short EXACT substring copied verbatim from the file that proves the issue — do not paraphrase), `)
 	b.WriteString(`"issue" (one sentence), and "remediation" (one sentence). `)
 	b.WriteString("If there are no issues, return []. Apply judgment about whether a path actually handles ePHI; when unsure, omit it.")

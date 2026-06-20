@@ -49,6 +49,33 @@ func TestParseAndVerifyToleratesFences(t *testing.T) {
 	}
 }
 
+// Models often decorate the citation (brackets echoed from the prompt, a
+// section sign, or a "45 CFR" prefix); the gate normalizes all of these to the
+// bare code so a correctly-grounded finding is not dropped on formatting alone.
+func TestParseAndVerifyToleratesBracketedCitation(t *testing.T) {
+	for _, citation := range []string{"[164.312(e)(1)]", "§164.312(e)(1)", "45 CFR 164.312(e)(1)", " 164.312(e)(1) "} {
+		raw := `[{"citation":"` + citation + `","line":1,"quote":"verify = False","issue":"TLS off","remediation":"enable"}]`
+		got, err := parseAndVerify("client.py", []byte(reviewSrc), raw)
+		if err != nil {
+			t.Fatalf("parseAndVerify(%q): %v", citation, err)
+		}
+		if len(got) != 1 {
+			t.Fatalf("citation %q: expected 1 finding, got %d", citation, len(got))
+		}
+		if got[0].Citation != "164.312(e)(1)" {
+			t.Errorf("citation %q: stored %q, want canonical 164.312(e)(1)", citation, got[0].Citation)
+		}
+	}
+}
+
+// Parentheses are part of the citation and must never be stripped by
+// normalization.
+func TestNormalizeCitationKeepsParentheses(t *testing.T) {
+	if got := normalizeCitation("[164.312(a)(2)(iv)]"); got != "164.312(a)(2)(iv)" {
+		t.Errorf("normalizeCitation stripped parens: got %q", got)
+	}
+}
+
 // Review walks for source files and returns verified findings per file.
 func TestReviewVerifiesAcrossFiles(t *testing.T) {
 	dir := t.TempDir()

@@ -94,14 +94,15 @@ func parseAndVerify(path string, src []byte, raw string) ([]Finding, error) {
 
 	var out []Finding
 	for _, p := range parsed {
-		if _, ok := ConcernByCitation(p.Citation); !ok {
+		concern, ok := ConcernByCitation(p.Citation)
+		if !ok {
 			continue // fabricated or out-of-scope citation
 		}
 		if strings.TrimSpace(p.Quote) == "" || !strings.Contains(string(src), p.Quote) {
 			continue // unverifiable evidence: the quote is not verbatim in the file
 		}
 		out = append(out, Finding{
-			File: path, Line: p.Line, Citation: p.Citation,
+			File: path, Line: p.Line, Citation: concern.Citation,
 			Issue: p.Issue, Remediation: p.Remediation, Quote: p.Quote,
 		})
 	}

@@ -9,6 +9,8 @@
 // itself.
 package code
 
+import "strings"
+
 // Concern is a HIPAA-relevant thing to look for in application source, tied to a
 // Security Rule control. The assistant performs the analysis; this is the cited
 // checklist that grounds it.
@@ -48,14 +50,36 @@ func Concerns() []Concern {
 // ConcernByCitation returns the concern for a control citation, if it is one of
 // the recognized application-code concerns. review_code uses this to validate
 // the citations the assistant attaches to its findings, so a finding can never
-// carry a fabricated citation.
+// carry a fabricated citation. The input is normalized first (see
+// normalizeCitation) so cosmetic formatting from a model — brackets, the
+// section sign, a "45 CFR" prefix, surrounding whitespace — does not cause a
+// correctly-grounded finding to be rejected.
 func ConcernByCitation(citation string) (Concern, bool) {
+	norm := normalizeCitation(citation)
 	for _, c := range Concerns() {
-		if c.Citation == citation {
+		if c.Citation == norm {
 			return c, true
 		}
 	}
 	return Concern{}, false
+}
+
+// normalizeCitation reduces a model-supplied citation to its bare CFR code
+// (e.g. "164.312(e)(1)") by stripping decorations a model may echo from the
+// prompt or add on its own: surrounding brackets, the section sign, a "45 CFR"
+// prefix, and whitespace. It never strips parentheses, which are part of the
+// citation itself.
+func normalizeCitation(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.Trim(s, "[]")
+	s = strings.TrimSpace(s)
+	s = strings.TrimPrefix(s, "§")
+	s = strings.TrimSpace(s)
+	if rest, ok := strings.CutPrefix(s, "45 CFR"); ok {
+		s = strings.TrimSpace(rest)
+	}
+	s = strings.TrimPrefix(s, "§")
+	return strings.TrimSpace(s)
 }
 
 // Citations returns the recognized application-code concern citations.
