@@ -15,7 +15,12 @@ which are the things a new version delivers.
 - `scan --verbose` restores the full issue/remediation/verify block; the default text output is now compact.
 
 ### Changed
-- The report (`report` and `generate_report`) is now a clean, flat findings list. It previously grouped
+- The report's three formats (HTML, Markdown, CSV) now present the **same columns** — Citation, Control,
+  Resource, Issue, Remediation — so switching between the rendered report and the CSV download is not
+  confusing. Control combines the label and designation (for example "Encryption and decryption
+  (Addressable)") rather than the CSV's former separate Control/Designation columns. HTML renders as a table;
+  Markdown as a table; the citation links to the eCFR paragraph in HTML and Markdown.
+- The report (`report` and `generate_report`) is now a clean findings table. It previously grouped
   findings under per-control headings, listed each control's NIST/AWS source names, and appended a verbatim
   dump of every cited CFR section — which read as a confusing wall. Each finding now shows its citation,
   source, remediation, and a link to the exact eCFR paragraph; the report runs fully offline (no eCFR fetch).

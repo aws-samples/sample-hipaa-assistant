@@ -1,9 +1,8 @@
-// Package report renders findings into a shareable artifact in three formats:
-// Markdown and HTML (a clean, scannable findings list) and CSV (a findings table
-// for spreadsheets). Each finding carries its control citation and a link to the
-// exact eCFR paragraph so a reader can verify it at the authoritative source.
-// The HTML view embeds a "Download CSV" button. Output is guidance, not a
-// compliance determination.
+// Package report renders findings into a shareable artifact in three formats —
+// HTML, Markdown, and CSV — that present the same columns (Citation, Control,
+// Resource, Issue, Remediation). The citation links to the exact eCFR paragraph
+// where the format supports links (HTML, Markdown). The HTML view embeds a
+// "Download CSV" button. Output is guidance, not a compliance determination.
 package report
 
 import (
@@ -61,6 +60,27 @@ func generatedLine() string {
 		time.Now().UTC().Format("2006-01-02"))
 }
 
+// control returns the display label for an item's control, "Label (Designation)"
+// (for example "Encryption and decryption (Addressable)"), or "" if the citation
+// is not in the catalog. Shared by every report format so the Control column is
+// identical across them.
+func (it Item) control() string {
+	if c, ok := catalog.ByCitation(it.Citation); ok {
+		return c.Label + " (" + string(c.Designation) + ")"
+	}
+	return ""
+}
+
+// reference returns the eCFR deep link for an item's citation.
+func (it Item) reference() string {
+	return cfr.CitationSourceURL(it.Citation)
+}
+
+// mdCell makes a value safe to place in a Markdown table cell.
+func mdCell(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(s, "|", "\\|"), "\n", " ")
+}
+
 // Markdown renders a clean, flat findings list: a header, then one entry per
 // finding with its citation, source, remediation, and a link to the eCFR
 // paragraph. It returns an error only for signature symmetry with HTML and CSV.
@@ -76,9 +96,12 @@ func Markdown(items []Item) (string, error) {
 	}
 
 	fmt.Fprintf(&b, "## Findings (%d)\n\n", len(items))
+	b.WriteString("| Citation | Control | Resource | Issue | Remediation |\n")
+	b.WriteString("|---|---|---|---|---|\n")
 	for _, item := range items {
-		fmt.Fprintf(&b, "- **[%s] %s** — %s\n  - Remediation: %s\n  - Reference: %s\n",
-			item.Citation, item.Source, item.Issue, item.Remediation, cfr.CitationSourceURL(item.Citation))
+		fmt.Fprintf(&b, "| [%s](<%s>) | %s | %s | %s | %s |\n",
+			item.Citation, item.reference(),
+			mdCell(item.control()), mdCell(item.Source), mdCell(item.Issue), mdCell(item.Remediation))
 	}
 	return b.String(), nil
 }
@@ -98,16 +121,16 @@ func csvSafe(field string) string {
 	return field
 }
 
-// CSV renders the findings as a table for spreadsheets.
+// CSV renders the findings as a table for spreadsheets, with the same columns
+// as the HTML and Markdown reports.
 func CSV(items []Item) (string, error) {
 	var buf bytes.Buffer
 	w := csv.NewWriter(&buf)
-	if err := w.Write([]string{"Source", "Citation", "Control", "Designation", "Issue", "Remediation"}); err != nil {
+	if err := w.Write([]string{"Citation", "Control", "Resource", "Issue", "Remediation"}); err != nil {
 		return "", err
 	}
 	for _, item := range items {
-		control, _ := catalog.ByCitation(item.Citation)
-		row := []string{item.Source, item.Citation, control.Label, string(control.Designation), item.Issue, item.Remediation}
+		row := []string{item.Citation, item.control(), item.Source, item.Issue, item.Remediation}
 		for i, field := range row {
 			row[i] = csvSafe(field)
 		}
@@ -196,17 +219,13 @@ func HTML(items []Item) (string, error) {
 		CSVData:       csvData,
 	}
 	for _, item := range items {
-		control := ""
-		if c, ok := catalog.ByCitation(item.Citation); ok {
-			control = c.Label + " (" + string(c.Designation) + ")"
-		}
 		view.Items = append(view.Items, htmlItem{
 			Citation:    item.Citation,
-			Control:     control,
+			Control:     item.control(),
 			Source:      item.Source,
 			Issue:       item.Issue,
 			Remediation: item.Remediation,
-			Reference:   cfr.CitationSourceURL(item.Citation),
+			Reference:   item.reference(),
 		})
 	}
 

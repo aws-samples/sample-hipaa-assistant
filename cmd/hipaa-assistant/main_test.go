@@ -132,7 +132,7 @@ func TestRunReportDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read report: %v", err)
 	}
-	if !strings.Contains(string(data), "Source,Citation,Control") {
+	if !strings.Contains(string(data), "Citation,Control,Resource,Issue,Remediation") {
 		t.Errorf("csv report missing header: %q", data)
 	}
 

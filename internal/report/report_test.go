@@ -22,9 +22,11 @@ func TestMarkdownStructure(t *testing.T) {
 		"not legal advice",
 		"Business Associate Addendum",
 		"## Findings (2)",
-		"- **[164.312(a)(2)(iv)] infra/main.tf: aws_db_instance.db** — Not encrypted at rest.",
-		"Remediation: Set storage_encrypted = true.",
-		"Reference: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)",
+		"| Citation | Control | Resource | Issue | Remediation |",
+		"[164.312(a)(2)(iv)](<https://www.ecfr.gov/current/title-45/section-164.312#p-164.312",
+		"Encryption and decryption (Addressable)",
+		"infra/main.tf: aws_db_instance.db",
+		"Set storage_encrypted = true.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("markdown missing %q", want)
@@ -34,7 +36,7 @@ func TestMarkdownStructure(t *testing.T) {
 		t.Error("report should no longer dump verbatim regulation text")
 	}
 	if strings.Contains(out, "### ") {
-		t.Error("report should be a flat list, not grouped under control headings")
+		t.Error("report should be a table, not grouped under control headings")
 	}
 }
 
@@ -50,11 +52,11 @@ func TestCSVHasHeaderAndRowPerItem(t *testing.T) {
 	if len(records) != 3 {
 		t.Fatalf("got %d rows, want header + 2 items", len(records))
 	}
-	if records[0][0] != "Source" || records[0][2] != "Control" {
+	if records[0][0] != "Citation" || records[0][1] != "Control" || records[0][2] != "Resource" {
 		t.Errorf("unexpected header: %v", records[0])
 	}
-	if records[1][2] != "Encryption and decryption" {
-		t.Errorf("expected control label resolved from catalog, got %q", records[1][2])
+	if records[1][1] != "Encryption and decryption (Addressable)" {
+		t.Errorf("expected combined control label + designation, got %q", records[1][1])
 	}
 }
 
@@ -70,8 +72,8 @@ func TestCSVGuardsAgainstFormulaInjection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse csv: %v", err)
 	}
-	if got := records[1][0]; !strings.HasPrefix(got, "'=") {
-		t.Errorf("formula-leading Source field not neutralized: %q", got)
+	if got := records[1][2]; !strings.HasPrefix(got, "'=") {
+		t.Errorf("formula-leading Resource field not neutralized: %q", got)
 	}
 }
 
