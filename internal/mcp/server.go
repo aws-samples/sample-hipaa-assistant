@@ -94,25 +94,25 @@ func (s *Server) MCPServer() *sdk.Server {
 	srv := sdk.NewServer(&sdk.Implementation{Name: serverName, Version: Version}, nil)
 
 	sdk.AddTool(srv, &sdk.Tool{Name: "find_controls",
-		Description: "Find HIPAA Security Rule controls relevant to a question or AWS topic. Returns matched controls with their AWS service mappings and the verbatim, cited regulation text."},
+		Description: "Find the HIPAA Security Rule controls relevant to a question, AWS service, or topic. Use this for any question about what HIPAA requires, which controls apply, or whether something is HIPAA-relevant — answer from the returned verbatim, cited CFR rather than from memory, since the regulation changes and this returns the current text. Returns matched controls with their AWS service mappings and the verbatim regulation."},
 		s.findControls)
 	sdk.AddTool(srv, &sdk.Tool{Name: "get_regulation",
-		Description: "Get the verbatim text of a HIPAA CFR section with its citation, published version date, and source URL."},
+		Description: "Get the current, verbatim text of a HIPAA Security Rule CFR section (for example 164.312) with its citation, published version date, and source URL. Use this to quote or confirm what a section actually says instead of recalling it; the text is fetched live from eCFR."},
 		s.getRegulation)
 	sdk.AddTool(srv, &sdk.Tool{Name: "scan_iac",
-		Description: "Scan CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Returns advisory, cited findings with concrete remediation and the verbatim regulation text. Not a guarantee of compliance."},
+		Description: "Scan CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Use this for any question about whether infrastructure-as-code is HIPAA-compliant or what its gaps are. Returns advisory, cited findings with concrete remediation and the verbatim regulation. Not a guarantee of compliance."},
 		s.scanIaC)
 	sdk.AddTool(srv, &sdk.Tool{Name: "review_code",
-		Description: "Review application source for HIPAA Security Rule issues. Call with no arguments to get the cited concerns to check (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs). You perform the analysis, then call again with findings (each tagged with a control citation) to get them returned as structured, cited findings with verbatim CFR. Advisory; apply judgment about whether a code path actually handles ePHI; not a guarantee of compliance."},
+		Description: "Review application source for HIPAA Security Rule issues. Use this before answering any question about whether code is HIPAA-compliant or what to check in code that may handle ePHI. Call with no arguments to get the cited concerns to check (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs); you perform the analysis, then call again with findings (each tagged with a control citation) to return them as structured, cited findings with verbatim CFR. Advisory; apply judgment about whether a code path actually handles ePHI; not a guarantee of compliance."},
 		s.reviewCode)
 	sdk.AddTool(srv, &sdk.Tool{Name: "review_architecture",
-		Description: "Given the AWS components you identified in an architecture diagram, return the applicable HIPAA Security Rule controls and what to verify, cited to the verbatim regulation. The assistant extracts the components from the image first. A diagram shows topology, not configuration, so this is advisory: it says what to confirm, never that the architecture is compliant."},
+		Description: "Given the AWS components you identified in an architecture diagram, return the applicable HIPAA Security Rule controls and what to verify, cited to the verbatim regulation. Use this for any question about whether an architecture or design is HIPAA-compliant. The assistant extracts the components from the image first. A diagram shows topology, not configuration, so this is advisory: it says what to confirm, never that the architecture is compliant."},
 		s.reviewArchitecture)
 	sdk.AddTool(srv, &sdk.Tool{Name: "review_posture",
-		Description: "Review the live posture of already-deployed AWS resources against the HIPAA Security Rule. Gather the resources READ-ONLY first (for example via the AWS MCP Server) and pass each as {type, name, properties} using CloudFormation-style types and property names. Returns advisory, cited findings with remediation and verbatim CFR. Not a guarantee of compliance."},
+		Description: "Review the live posture of already-deployed AWS resources against the HIPAA Security Rule. Use this for any question about whether deployed or existing resources meet HIPAA. Gather the resources READ-ONLY first (for example via the AWS MCP Server) and pass each as {type, name, properties} using CloudFormation-style types and property names. Returns advisory, cited findings with remediation and verbatim CFR. Not a guarantee of compliance."},
 		s.reviewPosture)
 	sdk.AddTool(srv, &sdk.Tool{Name: "generate_report",
-		Description: "Generate a self-grounding HIPAA Security Rule guidance report (Markdown) from CloudFormation or Terraform: findings, remediation, and the verbatim CFR inline, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-assistant report --format html|csv'."},
+		Description: "Generate a shareable HIPAA Security Rule findings report (Markdown) from CloudFormation or Terraform: a table of findings (citation, control, resource, issue, remediation) with each citation linking to the eCFR paragraph, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-assistant report --format html|csv'."},
 		s.generateReport)
 
 	return srv
