@@ -329,7 +329,7 @@ func runReviewCode(args []string) int {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
-	findings, err := code.Review(ctx, paths, analyzer)
+	findings, err := code.Review(ctx, paths, analyzer, reviewProgress())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant: code review failed:", err)
 		fmt.Fprintf(os.Stderr, "review-code calls Amazon Bedrock. Confirm AWS credentials for region %s, that access to model %s is enabled, and that the role allows bedrock:InvokeModel and bedrock:GetInferenceProfile.\n", *region, *model)
@@ -344,6 +344,22 @@ func runReviewCode(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// reviewProgress returns a per-file progress reporter that overwrites a single
+// line on stderr, or nil when stderr is not a terminal (so piped/CI output
+// stays clean). review-code can be slow — one Bedrock call per file.
+func reviewProgress() func(done, total int, path string) {
+	info, err := os.Stderr.Stat()
+	if err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return nil
+	}
+	return func(done, total int, path string) {
+		fmt.Fprintf(os.Stderr, "\r\033[KReviewing %d/%d: %s", done, total, path)
+		if done == total {
+			fmt.Fprintln(os.Stderr)
+		}
+	}
 }
 
 // reviewResults converts code-review findings into scan results (grouped by

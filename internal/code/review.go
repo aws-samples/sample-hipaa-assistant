@@ -44,14 +44,19 @@ type Analyzer interface {
 // Review walks the paths for source files, has the analyzer review each against
 // the HIPAA concern checklist, and returns only findings whose quote is
 // verbatim in the file and whose citation is a recognized concern — so the
-// model can fabricate neither the evidence nor the control it cites.
-func Review(ctx context.Context, paths []string, a Analyzer) ([]Finding, error) {
+// model can fabricate neither the evidence nor the control it cites. If
+// progress is non-nil it is called once per file before that file is reviewed,
+// for a caller-supplied progress indicator.
+func Review(ctx context.Context, paths []string, a Analyzer, progress func(done, total int, path string)) ([]Finding, error) {
 	files, err := scan.Walk(paths, SourceExtensions)
 	if err != nil {
 		return nil, err
 	}
 	var findings []Finding
-	for _, f := range files {
+	for i, f := range files {
+		if progress != nil {
+			progress(i+1, len(files), f.Path)
+		}
 		src, err := os.ReadFile(f.Path)
 		if err != nil {
 			return nil, err

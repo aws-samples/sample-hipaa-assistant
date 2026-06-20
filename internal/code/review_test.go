@@ -59,7 +59,7 @@ func TestReviewVerifiesAcrossFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := fakeAnalyzer{resp: `[{"citation":"164.312(e)(1)","line":1,"quote":"verify = False","issue":"TLS off","remediation":"enable"}]`}
-	got, err := Review(context.Background(), []string{dir}, fake)
+	got, err := Review(context.Background(), []string{dir}, fake, nil)
 	if err != nil {
 		t.Fatalf("Review: %v", err)
 	}
