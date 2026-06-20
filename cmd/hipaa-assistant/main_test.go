@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aws-samples/sample-hipaa-assistant/internal/code"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
@@ -90,6 +91,32 @@ func writeTemp(t *testing.T, name, content string) string {
 // TestRunScanExitCodes pins the exit-code contract that CI and pre-commit gates
 // depend on: 0 = no issues or advisory mode, 1 = issues with --fail-on-findings,
 // 2 = usage or operational error (including an explicitly named unparseable file).
+// reviewResults groups code-review findings by file and carries the line and
+// verbatim quote in the locator, so review-code reuses the scan output path.
+func TestReviewResultsGroupsByFileWithQuote(t *testing.T) {
+	findings := []code.Finding{
+		{File: "a.py", Line: 3, Citation: "164.312(e)(1)", Issue: "TLS off", Remediation: "enable", Quote: "verify=False"},
+		{File: "a.py", Line: 9, Citation: "164.312(a)(1)", Issue: "secret", Remediation: "vault", Quote: "API_KEY='x'"},
+		{File: "b.go", Line: 1, Citation: "164.312(b)", Issue: "log phi", Remediation: "redact", Quote: "log(ssn)"},
+	}
+	results := reviewResults(findings)
+	if len(results) != 2 {
+		t.Fatalf("expected 2 files, got %d", len(results))
+	}
+	if results[0].Path != "a.py" || len(results[0].Findings) != 2 {
+		t.Fatalf("expected a.py grouped with 2 findings, got %+v", results)
+	}
+	if results[0].Findings[0].Resource != "line 3: verify=False" {
+		t.Errorf("locator = %q, want \"line 3: verify=False\"", results[0].Findings[0].Resource)
+	}
+}
+
+func TestRunReviewCodeNeedsPaths(t *testing.T) {
+	if got := runReviewCode(nil); got != 2 {
+		t.Errorf("runReviewCode(nil) = %d, want 2 (usage error)", got)
+	}
+}
+
 func TestRunScanExitCodes(t *testing.T) {
 	silenceStdout(t)
 	gappy := writeTemp(t, "gappy.json", gappyTemplate)

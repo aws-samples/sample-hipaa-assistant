@@ -13,6 +13,7 @@ import (
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/code"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/mcp"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/report"
@@ -65,6 +66,7 @@ const usage = `hipaa-assistant - CFR-grounded HIPAA Security Rule guidance
 Usage:
   hipaa-assistant mcp                Run the MCP server over stdio for Kiro or another MCP client such as Claude
   hipaa-assistant scan [--fail-on-findings] <file|dir>...   Scan CloudFormation/Terraform for potential HIPAA issues
+  hipaa-assistant review-code [--region R] <file|dir>...    Review application code for HIPAA issues (uses Amazon Bedrock)
   hipaa-assistant report [--format html|md|csv] [--out f] <file|dir>...   Generate a compliance report
   hipaa-assistant version            Print the version
 
@@ -88,6 +90,8 @@ func main() {
 		}
 	case "scan":
 		os.Exit(runScan(os.Args[2:]))
+	case "review-code":
+		os.Exit(runReviewCode(os.Args[2:]))
 	case "report":
 		os.Exit(runReport(os.Args[2:]))
 	default:
@@ -121,32 +125,41 @@ func runScan(args []string) int {
 		return 2
 	}
 
-	switch *format {
+	if !emitResults(results, *format, *verbose) {
+		return 2
+	}
+	if scanHasFindings(results) && *failOnFindings {
+		return 1
+	}
+	return 0
+}
+
+// emitResults renders scan results in the chosen format to stdout, returning
+// false (after printing an error) for an unknown format. Shared by scan and
+// review-code so their output is identical across both.
+func emitResults(results []scan.Result, format string, verbose bool) bool {
+	switch format {
 	case "text", "":
-		printScanText(results, *verbose)
+		printScanText(results, verbose)
 	case "json":
 		out, err := scan.JSON(results)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-			return 2
+			return false
 		}
 		fmt.Println(out)
 	case "sarif":
 		out, err := scan.SARIF(results, buildVersion())
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-			return 2
+			return false
 		}
 		fmt.Println(out)
 	default:
-		fmt.Fprintf(os.Stderr, "hipaa-assistant: unknown format %q (use text, json, or sarif)\n", *format)
-		return 2
+		fmt.Fprintf(os.Stderr, "hipaa-assistant: unknown format %q (use text, json, or sarif)\n", format)
+		return false
 	}
-
-	if scanHasFindings(results) && *failOnFindings {
-		return 1
-	}
-	return 0
+	return true
 }
 
 // scanHasFindings reports whether any scanned file produced a finding.
@@ -184,8 +197,12 @@ func printScanText(results []scan.Result, verbose bool) bool {
 		return false
 	}
 
-	fmt.Printf("\n%d potential issue(s) across %d file(s): %d on resources, %d account-level.\n",
-		resourceCount+len(account), len(files), resourceCount, len(account))
+	if len(account) > 0 {
+		fmt.Printf("\n%d potential issue(s) across %d file(s): %d on resources, %d account-level.\n",
+			resourceCount+len(account), len(files), resourceCount, len(account))
+	} else {
+		fmt.Printf("\n%d potential issue(s) across %d file(s).\n", resourceCount, len(files))
+	}
 	if !verbose {
 		fmt.Println("Re-run with --verbose for full remediation and citation links, or `hipaa-assistant report <path>` for a shareable document.")
 	}
@@ -235,6 +252,86 @@ func printFinding(f iac.Finding, verbose bool) {
 	if _, ok := catalog.ByCitation(f.Citation); ok {
 		fmt.Printf("    Verify: %s\n", cfr.CitationSourceURL(f.Citation))
 	}
+}
+
+// runReviewCode reviews application source for HIPAA issues using Amazon Bedrock
+// and returns a process exit code (0 ok/advisory, 1 findings with
+// --fail-on-findings, 2 usage or operational error). Unlike scan/report, this
+// needs AWS credentials and Bedrock model access.
+func runReviewCode(args []string) int {
+	flags := flag.NewFlagSet("review-code", flag.ContinueOnError)
+	model := flags.String("model", code.DefaultModelID, "Bedrock model or inference profile ID")
+	region := flags.String("region", code.DefaultRegion, "AWS Region for Bedrock")
+	format := flags.String("format", "text", "output format: text, json, or sarif")
+	verbose := flags.Bool("verbose", false, "include the full issue, remediation, and verify link for each finding")
+	failOnFindings := flags.Bool("fail-on-findings", false, "exit non-zero (1) when findings are present; for CI gates")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	paths := flags.Args()
+	if len(paths) == 0 {
+		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant review-code [--model M] [--region R] [--format text|json|sarif] [--verbose] [--fail-on-findings] <file|dir>...")
+		return 2
+	}
+
+	ctx := context.Background()
+	analyzer, err := code.NewBedrockAnalyzer(ctx, *region, *model)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+	findings, err := code.Review(ctx, paths, analyzer)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant: code review failed:", err)
+		fmt.Fprintf(os.Stderr, "review-code calls Amazon Bedrock. Confirm AWS credentials for region %s, that access to model %s is enabled, and that the role allows bedrock:InvokeModel and bedrock:GetInferenceProfile.\n", *region, *model)
+		return 2
+	}
+
+	results := reviewResults(findings)
+	if !emitResults(results, *format, *verbose) {
+		return 2
+	}
+	if len(findings) > 0 && *failOnFindings {
+		return 1
+	}
+	return 0
+}
+
+// reviewResults converts code-review findings into scan results (grouped by
+// file) so review-code reuses the same output path as scan. The locator carries
+// the line and the verbatim quote that grounds the finding.
+func reviewResults(findings []code.Finding) []scan.Result {
+	byFile := map[string][]iac.Finding{}
+	var order []string
+	for _, f := range findings {
+		if _, seen := byFile[f.File]; !seen {
+			order = append(order, f.File)
+		}
+		locator := fmt.Sprintf("line %d", f.Line)
+		if q := truncate(f.Quote, 100); q != "" {
+			locator += ": " + q
+		}
+		byFile[f.File] = append(byFile[f.File], iac.Finding{
+			Resource:    locator,
+			Citation:    f.Citation,
+			Issue:       f.Issue,
+			Remediation: f.Remediation,
+		})
+	}
+	results := make([]scan.Result, 0, len(order))
+	for _, file := range order {
+		results = append(results, scan.Result{Path: file, Findings: byFile[file]})
+	}
+	return results
+}
+
+// truncate shortens a string to at most n runes, appending an ellipsis.
+func truncate(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
 }
 
 // runReport scans the given paths and writes a compliance report in the chosen
