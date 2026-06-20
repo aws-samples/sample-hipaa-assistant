@@ -10,6 +10,13 @@ which are the things a new version delivers.
 ## [Unreleased]
 
 ### Added
+- `review-code` CLI subcommand: an opt-in, Bedrock-backed review of application source for the cited HIPAA
+  code concerns (disabled TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). It keeps only
+  findings whose quote is verbatim in the file and whose citation is a recognized concern (anti-hallucination
+  gate), and reuses the `scan` output path (`--format text|json|sarif`, `--fail-on-findings`). Defaults to the
+  current Claude Sonnet (`us.anthropic.claude-sonnet-4-6`) in `us-east-2`; needs AWS credentials + Bedrock
+  model access. `scan`/`report` remain creds-free, and the tool still embeds no model. The MCP `review_code`
+  tool (assistant-driven) is unchanged.
 - `scan --format json` and `scan --format sarif` for machine-readable output. SARIF 2.1.0 uploads to GitHub
   code scanning (advisory findings map to level `warning`, one rule per citation with an eCFR `helpUri`).
 - `scan --verbose` restores the full issue/remediation/verify block; the default text output is now compact.

@@ -20,7 +20,8 @@ and AWS Security Hub for continuous, live coverage of deployed resources.
 - [Go](https://go.dev/dl/) 1.26+ to build from source (or download a prebuilt release binary).
 - An MCP-capable assistant — Kiro, or another MCP client such as Claude — for the conversational tools. The
   `scan` and `report` commands run standalone, no assistant required.
-- Outbound access to `www.ecfr.gov` on first fetch (then cached). No AWS account or credentials are needed.
+- Outbound access to `www.ecfr.gov` on first fetch (then cached). `scan` and `report` need no AWS account or
+  credentials; `review-code` is the exception — it calls Amazon Bedrock (see below).
 
 ## Quick start
 
@@ -73,6 +74,36 @@ where it wrote the templates; the default is `cdk.out/`):
 cdk synth
 hipaa-assistant scan cdk.out/
 ```
+
+### Review application code
+
+`scan` checks infrastructure; `review-code` checks application source for the cited code concerns (disabled
+TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). Reviewing code needs an LLM, so this
+command calls **Amazon Bedrock** — it needs AWS credentials and model access (it still embeds no model). Only
+findings whose quote is verbatim in the file are reported.
+
+```sh
+hipaa-assistant review-code path/to/src/   # --region (default us-east-2), --format text|json|sarif, --fail-on-findings
+```
+
+Enable access to Claude Sonnet (`us.anthropic.claude-sonnet-4-6`) in the Amazon Bedrock console, and grant
+the caller:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": ["bedrock:InvokeModel", "bedrock:GetInferenceProfile"],
+    "Resource": [
+      "arn:aws:bedrock:*:ACCOUNT_ID:inference-profile/us.anthropic.claude-sonnet-4-6",
+      "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6"
+    ]
+  }]
+}
+```
+
+For interactive code review without Bedrock, ask your assistant (it uses the `review_code` MCP tool).
 
 ### Build from source
 
