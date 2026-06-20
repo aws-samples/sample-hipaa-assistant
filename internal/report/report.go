@@ -132,6 +132,7 @@ type htmlView struct {
 
 type htmlItem struct {
 	Citation    string
+	Control     string
 	Source      string
 	Issue       string
 	Remediation string
@@ -146,15 +147,17 @@ type htmlItem struct {
 var htmlTemplate = template.Must(template.New("report").Parse(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
 	`<meta name="viewport" content="width=device-width, initial-scale=1">` +
 	`<title>HIPAA Security Rule guidance report</title><style>` +
-	`*{box-sizing:border-box}body{margin:0 auto;max-width:760px;padding:40px 24px;` +
+	`*{box-sizing:border-box}body{margin:0 auto;max-width:1040px;padding:40px 24px;` +
 	`background:#fff;color:#1c2733;font:16px/1.65 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}` +
 	`h1{font-size:23px;line-height:1.3;margin:0 0 8px;font-weight:600}` +
 	`h2{font-size:13px;letter-spacing:.05em;text-transform:uppercase;color:#5b6b7b;margin:36px 0 12px;font-weight:600}` +
 	`p{margin:8px 0}a{color:#2156a5;text-decoration:none}a:hover{text-decoration:underline}` +
 	`.disclaimer{font-size:14px;color:#5b6b7b;border-left:2px solid #d6dde4;padding:2px 0 2px 14px;margin:12px 0}` +
-	`.meta{color:#7a8794;font-size:13px;margin:4px 0}.cite{color:#5b6b7b;font-weight:600}` +
-	`ul{list-style:none;padding:0;margin:8px 0}li{margin:0 0 18px;padding-left:14px;border-left:2px solid #e3e8ee}` +
-	`.rem{color:#33424f}.ref{font-size:13px}` +
+	`.meta{color:#7a8794;font-size:13px;margin:4px 0}` +
+	`table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}` +
+	`th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid #e3e8ee}` +
+	`th{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5b6b7b}` +
+	`td.cite{white-space:nowrap}td.ctrl{color:#33424f}tbody tr:hover{background:#f7f9fb}` +
 	`.csv{float:right;font:13px inherit;background:transparent;color:#2156a5;border:1px solid #c8d2dc;border-radius:6px;padding:5px 12px;cursor:pointer}` +
 	`.csv:hover{background:#f0f4f8}</style></head><body>` +
 	`<h1>HIPAA Security Rule guidance report</h1>` +
@@ -164,11 +167,10 @@ var htmlTemplate = template.Must(template.New("report").Parse(`<!DOCTYPE html><h
 	`<button id="downloadCsv" class="csv">Download CSV</button>` +
 	`{{if .HasItems}}` +
 	`<h2>Findings ({{.NumItems}})</h2>` +
-	`<ul>{{range .Items}}` +
-	`<li><span class="cite">[{{.Citation}}]</span> <strong>{{.Source}}</strong><br>{{.Issue}}` +
-	`<br><span class="rem">Remediation: {{.Remediation}}</span>` +
-	`<br><span class="ref"><a href="{{.Reference}}">{{.Reference}}</a></span></li>` +
-	`{{end}}</ul>` +
+	`<table><thead><tr><th>Citation</th><th>Control</th><th>Resource</th><th>Issue</th><th>Remediation</th></tr></thead><tbody>` +
+	`{{range .Items}}<tr><td class="cite"><a href="{{.Reference}}">{{.Citation}}</a></td>` +
+	`<td class="ctrl">{{.Control}}</td><td>{{.Source}}</td><td>{{.Issue}}</td><td>{{.Remediation}}</td></tr>{{end}}` +
+	`</tbody></table>` +
 	`{{else}}<p>No potential issues were reported. This is not a guarantee of compliance.</p>{{end}}` +
 	`<script>const csvData={{.CSVData}};` +
 	`document.getElementById("downloadCsv").addEventListener("click",function(){` +
@@ -194,8 +196,13 @@ func HTML(items []Item) (string, error) {
 		CSVData:       csvData,
 	}
 	for _, item := range items {
+		control := ""
+		if c, ok := catalog.ByCitation(item.Citation); ok {
+			control = c.Label + " (" + string(c.Designation) + ")"
+		}
 		view.Items = append(view.Items, htmlItem{
 			Citation:    item.Citation,
+			Control:     control,
 			Source:      item.Source,
 			Issue:       item.Issue,
 			Remediation: item.Remediation,

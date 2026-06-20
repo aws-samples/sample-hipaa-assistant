@@ -85,8 +85,11 @@ func TestHTMLIsSelfContainedWithCSVDownload(t *testing.T) {
 		"not legal advice",
 		`id="downloadCsv"`,
 		"const csvData=",
+		"<table>",
+		"<th>Citation</th>",
+		"<th>Remediation</th>",
 		"164.312(a)(2)(iv)",
-		`href="https://www.ecfr.gov/current/title-45/section-164.312#p-164.312`, // eCFR paragraph deep link
+		`href="https://www.ecfr.gov/current/title-45/section-164.312#p-164.312`, // eCFR paragraph deep link on the citation
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("html missing %q", want)
