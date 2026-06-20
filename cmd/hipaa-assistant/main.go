@@ -64,21 +64,40 @@ func buildVersion() string {
 const usage = `hipaa-assistant - CFR-grounded HIPAA Security Rule guidance
 
 Usage:
-  hipaa-assistant mcp                Run the MCP server over stdio for Kiro or another MCP client such as Claude
-  hipaa-assistant scan [--fail-on-findings] <file|dir>...   Scan CloudFormation/Terraform for potential HIPAA issues
-  hipaa-assistant review-code [--region R] <file|dir>...    Review application code for HIPAA issues (uses Amazon Bedrock)
-  hipaa-assistant report [--format html|md|csv] [--out f] <file|dir>...   Generate a compliance report
-  hipaa-assistant version            Print the version
+  hipaa-assistant <command> [options] <file|dir>...
+
+Commands:
+  scan          Scan CloudFormation/Terraform for potential HIPAA issues (offline)
+  review-code   Review application code for HIPAA issues (uses Amazon Bedrock)
+  report        Generate a shareable findings report (html, md, or csv)
+  mcp           Run the MCP server over stdio for Kiro or another MCP client such as Claude
+  version       Print the version
+
+Examples:
+  hipaa-assistant scan infra/
+  hipaa-assistant scan --fail-on-findings --format sarif infra/
+  hipaa-assistant review-code --region us-east-2 src/
+  hipaa-assistant report --format html --out report.html infra/
+
+Run 'hipaa-assistant <command> -h' for a command's options.
 
 Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
 
+const (
+	scanUsage       = "hipaa-assistant scan [--fail-on-findings] [--verbose] [--format text|json|sarif] <file|dir>..."
+	reviewCodeUsage = "hipaa-assistant review-code [--model M] [--region R] [--format text|json|sarif] [--verbose] [--fail-on-findings] <file|dir>..."
+	reportUsage     = "hipaa-assistant report [--format html|md|csv] [--out file] <file|dir>..."
+)
+
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+		fmt.Print(usage)
+		return
 	}
 	switch os.Args[1] {
+	case "help", "-h", "--help":
+		fmt.Print(usage)
 	case "version", "-v", "--version":
 		fmt.Println("hipaa-assistant", buildVersion())
 	case "mcp":
@@ -95,9 +114,31 @@ func main() {
 	case "report":
 		os.Exit(runReport(os.Args[2:]))
 	default:
-		fmt.Fprint(os.Stderr, usage)
+		fmt.Fprintf(os.Stderr, "hipaa-assistant: unknown command %q. Run 'hipaa-assistant --help' for usage.\n", os.Args[1])
 		os.Exit(2)
 	}
+}
+
+// helpRequested reports whether the args ask for a command's help, so help can
+// be sent to stdout with a zero exit (per CLI convention) rather than treated
+// as an error.
+func helpRequested(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "-h" || a == "-help" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
+
+// showHelp prints a subcommand's usage line and flag options to stdout.
+func showHelp(fs *flag.FlagSet, usageLine string) {
+	fs.SetOutput(os.Stdout)
+	fmt.Printf("Usage: %s\n\nOptions:\n", usageLine)
+	fs.PrintDefaults()
 }
 
 // runScan scans the given files/directories and returns a process exit code:
@@ -110,12 +151,16 @@ func runScan(args []string) int {
 	verbose := flags.Bool("verbose", false,
 		"include the full issue, remediation, and verify link for each finding")
 	format := flags.String("format", "text", "output format: text, json, or sarif")
+	if helpRequested(args) {
+		showHelp(flags, scanUsage)
+		return 0
+	}
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant scan [--fail-on-findings] [--verbose] [--format text|json|sarif] <file|dir>...")
+		fmt.Fprintln(os.Stderr, "Usage:", scanUsage)
 		return 2
 	}
 
@@ -265,12 +310,16 @@ func runReviewCode(args []string) int {
 	format := flags.String("format", "text", "output format: text, json, or sarif")
 	verbose := flags.Bool("verbose", false, "include the full issue, remediation, and verify link for each finding")
 	failOnFindings := flags.Bool("fail-on-findings", false, "exit non-zero (1) when findings are present; for CI gates")
+	if helpRequested(args) {
+		showHelp(flags, reviewCodeUsage)
+		return 0
+	}
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant review-code [--model M] [--region R] [--format text|json|sarif] [--verbose] [--fail-on-findings] <file|dir>...")
+		fmt.Fprintln(os.Stderr, "Usage:", reviewCodeUsage)
 		return 2
 	}
 
@@ -340,12 +389,16 @@ func runReport(args []string) int {
 	flags := flag.NewFlagSet("report", flag.ContinueOnError)
 	format := flags.String("format", "html", "report format: html, md, or csv")
 	outPath := flags.String("out", "", "write the report to this file instead of stdout")
+	if helpRequested(args) {
+		showHelp(flags, reportUsage)
+		return 0
+	}
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: hipaa-assistant report [--format html|md|csv] [--out file] <file|dir>...")
+		fmt.Fprintln(os.Stderr, "Usage:", reportUsage)
 		return 2
 	}
 

@@ -10,6 +10,9 @@ which are the things a new version delivers.
 ## [Unreleased]
 
 ### Added
+- CLI ergonomics: `hipaa-assistant`, `help`, `-h`, and `--help` now print a command overview with examples to
+  stdout and exit 0 (no longer treated as an error); each subcommand's `-h`/`--help` prints its usage line and
+  options to stdout and exits 0; an unknown command prints a short error to stderr and points at `--help`.
 - `review-code` CLI subcommand: an opt-in, Bedrock-backed review of application source for the cited HIPAA
   code concerns (disabled TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). It keeps only
   findings whose quote is verbatim in the file and whose citation is a recognized concern (anti-hallucination

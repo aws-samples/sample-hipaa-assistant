@@ -117,6 +117,24 @@ func TestRunReviewCodeNeedsPaths(t *testing.T) {
 	}
 }
 
+// -h on a subcommand prints help and exits 0 (not treated as an error), per CLI
+// convention.
+func TestSubcommandHelpExitsZero(t *testing.T) {
+	silenceStdout(t)
+	for _, c := range []struct {
+		name string
+		fn   func([]string) int
+	}{
+		{"scan", runScan},
+		{"review-code", runReviewCode},
+		{"report", runReport},
+	} {
+		if got := c.fn([]string{"-h"}); got != 0 {
+			t.Errorf("%s -h = %d, want 0", c.name, got)
+		}
+	}
+}
+
 func TestRunScanExitCodes(t *testing.T) {
 	silenceStdout(t)
 	gappy := writeTemp(t, "gappy.json", gappyTemplate)
