@@ -64,8 +64,6 @@ Account-level
 Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
 ```
 
-Add `--verbose` for the full remediation and citation link per finding.
-
 ### Scan AWS CDK
 
 CDK source is not scanned directly — synthesize first, then scan the output directory (`cdk synth` reports
@@ -83,14 +81,8 @@ Instead of `go install`:
 ```sh
 git clone https://github.com/aws-samples/sample-hipaa-assistant.git
 cd sample-hipaa-assistant
-
-# build and run it from the repo...
 go build -o hipaa-assistant ./cmd/hipaa-assistant
 ./hipaa-assistant scan path/to/template.yaml
-
-# ...or install it on your PATH to run `hipaa-assistant` anywhere (zsh; use ~/.bashrc for bash)
-go build -o "$(go env GOPATH)/bin/hipaa-assistant" ./cmd/hipaa-assistant
-echo 'export PATH="$HOME/go/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 ```
 
 ## Use it in your assistant (MCP)
