@@ -20,6 +20,47 @@ const cfnClean = `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"
 const tfGaps = "resource \"aws_db_instance\" \"db\" {\n  storage_encrypted = false\n}\n"
 const notIaC = `{"name":"my-package","version":"1.0.0"}`
 
+// Walk skips build-output and dependency directories when they appear nested
+// during a recursive walk, so review-code and scan don't wander into generated
+// code (e.g. cdk.out under a project root).
+func TestWalkSkipsNoiseDirs(t *testing.T) {
+	dir := t.TempDir()
+	exts := map[string]bool{".py": true}
+	src := write(t, dir, "main.py", "x = 1\n")
+	noise := filepath.Join(dir, "build", "cdk.out", "asset.abc")
+	if err := os.MkdirAll(noise, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, noise, "handler.py", "y = 2\n")
+
+	files, err := Walk([]string{dir}, exts)
+	if err != nil {
+		t.Fatalf("Walk: %v", err)
+	}
+	if len(files) != 1 || files[0].Path != src {
+		t.Fatalf("expected only %s, got %+v", src, files)
+	}
+}
+
+// A noise directory named directly by the caller is still walked, so the
+// documented `scan cdk.out/` workflow keeps working.
+func TestWalkDoesNotSkipNamedRoot(t *testing.T) {
+	dir := t.TempDir()
+	cdkOut := filepath.Join(dir, "cdk.out")
+	if err := os.MkdirAll(cdkOut, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tmpl := write(t, cdkOut, "Stack.template.json", cfnGaps)
+
+	files, err := Walk([]string{cdkOut}, iacExtensions)
+	if err != nil {
+		t.Fatalf("Walk: %v", err)
+	}
+	if len(files) != 1 || files[0].Path != tmpl {
+		t.Fatalf("expected the template in the named cdk.out root, got %+v", files)
+	}
+}
+
 func TestPathsScansDirectorySkippingNonIaC(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "bad.json", cfnGaps)

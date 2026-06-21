@@ -22,7 +22,17 @@ type Result struct {
 
 var iacExtensions = map[string]bool{".tf": true, ".json": true, ".yaml": true, ".yml": true}
 
-var skipDirs = map[string]bool{".git": true, ".terraform": true, "node_modules": true, "vendor": true}
+// skipDirs are directories not worth walking: version control, dependencies,
+// and build/output trees, which hold generated or third-party code rather than
+// the source under review. A directory the caller names explicitly is always
+// walked even if its name is here (see Walk), so `scan cdk.out/` still works.
+var skipDirs = map[string]bool{
+	".git": true, ".terraform": true, "node_modules": true, "vendor": true,
+	"cdk.out": true, "build": true, "dist": true, "target": true,
+	".venv": true, "venv": true, "__pycache__": true,
+	".aws-sam": true, ".serverless": true, ".next": true,
+	".pytest_cache": true, ".mypy_cache": true, ".ruff_cache": true,
+}
 
 // File is a path to scan, tagged with how it was supplied. An explicitly named
 // file that fails to parse is a hard error (the user asked for it), while a file
@@ -54,7 +64,9 @@ func Walk(paths []string, exts map[string]bool) ([]File, error) {
 				return err
 			}
 			if d.IsDir() {
-				if skipDirs[d.Name()] {
+				// Skip noise directories, but never the root the caller named,
+				// so pointing directly at one (e.g. `scan cdk.out/`) still works.
+				if filepath.Clean(path) != filepath.Clean(p) && skipDirs[d.Name()] {
 					return filepath.SkipDir
 				}
 				return nil
