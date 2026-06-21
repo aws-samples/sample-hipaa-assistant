@@ -168,19 +168,6 @@ hipaa-assistant report --format html --out report.html infra/   # also: md | csv
 A shareable findings report with findings, remediation, and a link to each cited eCFR paragraph, ready to hand
 to a compliance officer.
 
-## Scope
-
-The **HIPAA Security Rule (45 CFR Part 164 Subpart C)**, limited to what is verifiable from AWS
-configuration. `scan` flags encryption (at rest and in transit), public/network exposure, audit logging,
-backups, and non-HIPAA-eligible services, only where the state is observable in the template (CloudFormation
-or Terraform). Findings are cited candidates for review, never a "compliant" verdict.
-
-- **In scope:** Technical Safeguards (§164.312); the §164.308(a)(7) contingency plan (data backup scanned in IaC, the rest as cited guidance); business-associate / service-eligibility (§164.308(b)(1)).
-- **Out of scope:** the Privacy Rule, Breach Notification, and process-based safeguards.
-
-Pre-deploy and educational, not a compliance determination. Pair it with the AWS Config HIPAA conformance
-pack and Security Hub for live coverage. Regulation text is fetched live from eCFR, so it stays current.
-
 ## Build and test
 
 ```sh
