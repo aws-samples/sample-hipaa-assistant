@@ -69,28 +69,12 @@ Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an
 
 `scan` checks infrastructure; `review-code` checks application source for the cited code concerns (disabled
 TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). Reviewing code needs an LLM, so this
-command calls **Amazon Bedrock**: it needs AWS credentials and model access (it still embeds no model). Only
+command calls **Amazon Bedrock**: it needs AWS credentials and access to the Claude Sonnet model
+(`us.anthropic.claude-sonnet-4-6`) enabled in your account (it still embeds no model). Only
 findings whose quote is verbatim in the file are reported.
 
 ```sh
 hipaa-assistant review-code path/to/src/   # --region (default us-east-2), --format text|json|sarif, --fail-on-findings
-```
-
-Enable access to Claude Sonnet (`us.anthropic.claude-sonnet-4-6`) in the Amazon Bedrock console, and grant
-the caller:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Action": ["bedrock:InvokeModel", "bedrock:GetInferenceProfile"],
-    "Resource": [
-      "arn:aws:bedrock:*:ACCOUNT_ID:inference-profile/us.anthropic.claude-sonnet-4-6",
-      "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6"
-    ]
-  }]
-}
 ```
 
 For interactive code review without Bedrock, ask your assistant (it uses the `review_code` MCP tool).
