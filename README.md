@@ -1,17 +1,15 @@
 # HIPAA Assistant
 
-CFR-grounded HIPAA Security Rule guidance for healthcare and life-sciences startups on AWS. Every answer is
-tied to verbatim Code of Federal Regulations text from the [eCFR API](https://www.ecfr.gov/developers), with
-the citation, published version date, and a source URL you can verify. It runs in your AI assistant — Kiro,
-or another MCP client such as Claude — and ships no model, so it costs almost nothing to operate.
-
-Use it to learn your posture and shift checks left; pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
-and AWS Security Hub for continuous, live coverage of deployed resources.
+CFR-grounded HIPAA Security Rule guidance for healthcare and life-sciences startups on AWS. Every answer
+quotes verbatim [eCFR](https://www.ecfr.gov/developers) text with its citation, version date, and a source
+URL you can verify. It runs in your AI assistant — Kiro, or another MCP client such as Claude — and ships no
+model. Pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
+and AWS Security Hub for continuous coverage of deployed resources.
 
 > [!IMPORTANT]
-> This tool provides **cited guidance, not legal advice, and does not guarantee HIPAA compliance.** It never
-> reports a resource as "compliant" and cannot know which resources hold ePHI. Confirm compliance with
-> qualified counsel and your security and privacy officers.
+> **Cited guidance, not legal advice.** This does not guarantee HIPAA compliance, never reports a resource as
+> "compliant," and cannot know which resources hold ePHI. Confirm compliance with qualified counsel and your
+> security and privacy officers.
 
 ![HIPAA Assistant architecture](docs/architecture.svg)
 
