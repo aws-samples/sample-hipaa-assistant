@@ -97,11 +97,20 @@ For interactive code review without Bedrock, ask your assistant (it uses the `re
 
 ### Build from source
 
-Instead of `go install`:
+Clone the repo and install onto your `PATH`:
 
 ```sh
 git clone https://github.com/aws-samples/sample-hipaa-assistant.git
 cd sample-hipaa-assistant
+go install ./cmd/hipaa-assistant
+```
+
+This installs to `$(go env GOPATH)/bin` (see the `PATH` note under [Install](#install)). Re-run
+`go install ./cmd/hipaa-assistant` after pulling changes to update.
+
+To build a local binary in the repo instead (run it with the `./` prefix):
+
+```sh
 go build -o hipaa-assistant ./cmd/hipaa-assistant
 ./hipaa-assistant scan path/to/template.yaml
 ```
