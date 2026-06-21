@@ -38,6 +38,16 @@ To send us a pull request, please:
 6. Pay attention to any automated CI failures reported in the pull request, and stay involved in the
    conversation.
 
+## Building and testing
+
+```sh
+go build ./...
+go test ./...                                # fast, offline
+HIPAA_AGENT_LIVE=1 go test ./internal/cfr/   # also verifies the live eCFR contract
+```
+
+Please keep `gofmt` clean and `go vet ./...` passing.
+
 ## Code of Conduct
 
 This project has adopted the [Amazon Open Source Code of Conduct](https://aws.github.io/code-of-conduct).

@@ -131,7 +131,6 @@ Point an MCP-capable assistant (Kiro, or another MCP client such as Claude) at t
 Where this `mcpServers` block goes (it is the same for each):
 
 - **Kiro**: `.kiro/settings/mcp.json` in your workspace, or `~/.kiro/settings/mcp.json` for all workspaces.
-- **Claude Desktop**: `claude_desktop_config.json` (Settings → Developer → Edit Config).
 - **Claude Code**: `.mcp.json` in your project, or run `claude mcp add hipaa-assistant /path/to/hipaa-assistant mcp`.
 
 `command` must be the **absolute path** to a local executable (run over stdio, not a URL), for example `$(go env GOPATH)/bin/hipaa-assistant` from `go install`.
@@ -172,17 +171,6 @@ emits findings as JSON.
 
 ```sh
 hipaa-assistant report --format html --out report.html infra/   # also: md | csv
-```
-
-A shareable findings report with findings, remediation, and a link to each cited eCFR paragraph, ready to hand
-to a compliance officer.
-
-## Build and test
-
-```sh
-go build ./...
-go test ./...                                # fast, offline
-HIPAA_AGENT_LIVE=1 go test ./internal/cfr/   # also verify the live eCFR contract
 ```
 
 ## Security
