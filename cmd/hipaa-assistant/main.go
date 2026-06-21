@@ -284,7 +284,7 @@ func printFinding(f iac.Finding, verbose bool) {
 		if label == "" {
 			fmt.Printf("  [%s] %s\n", f.Citation, f.Issue)
 		} else {
-			fmt.Printf("  [%s] %s — %s\n", f.Citation, label, f.Issue)
+			fmt.Printf("  [%s] %s: %s\n", f.Citation, label, f.Issue)
 		}
 		return
 	}

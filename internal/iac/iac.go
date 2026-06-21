@@ -115,7 +115,7 @@ func auditTrailCheck(trailType string) func([]Resource) []Finding {
 		return []Finding{{
 			Resource:    TemplateScope,
 			Citation:    "164.312(b)",
-			Issue:       "No " + trailType + " is defined; audit controls require recording and examining activity on systems that contain ePHI. CloudTrail is account-level, so it may already be configured outside this template (for example via a landing zone) — confirm one exists.",
+			Issue:       "No " + trailType + " is defined; audit controls require recording and examining activity on systems that contain ePHI. CloudTrail is account-level, so it may already be configured outside this template (for example via a landing zone). Confirm one exists.",
 			Remediation: "Configure an audit trail (" + trailType + ", multi-region, with log-file validation) and centralize logs for retention and review.",
 		}}
 	}
