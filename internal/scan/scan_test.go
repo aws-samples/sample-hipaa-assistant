@@ -61,6 +61,32 @@ func TestWalkDoesNotSkipNamedRoot(t *testing.T) {
 	}
 }
 
+// ParseJSON is the inverse of JSON: JSON -> ParseJSON -> JSON round-trips
+// identically, covering both resource and account-level findings.
+func TestParseJSONRoundTrips(t *testing.T) {
+	dir := t.TempDir()
+	gappy := write(t, dir, "t.json", cfnGaps)
+	results, err := Paths([]string{gappy})
+	if err != nil {
+		t.Fatalf("Paths: %v", err)
+	}
+	js, err := JSON(results)
+	if err != nil {
+		t.Fatalf("JSON: %v", err)
+	}
+	parsed, err := ParseJSON([]byte(js))
+	if err != nil {
+		t.Fatalf("ParseJSON: %v", err)
+	}
+	again, err := JSON(parsed)
+	if err != nil {
+		t.Fatalf("JSON (re-serialize): %v", err)
+	}
+	if again != js {
+		t.Errorf("round-trip mismatch:\n--- original ---\n%s\n--- re-serialized ---\n%s", js, again)
+	}
+}
+
 func TestPathsScansDirectorySkippingNonIaC(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "bad.json", cfnGaps)

@@ -162,15 +162,16 @@ func TestRunScanExitCodes(t *testing.T) {
 	}
 }
 
-// TestRunReportDispatch covers format selection, the error paths, and writing to
-// a file. CSV is used for the findings case because it needs no network; the
-// empty-findings path also avoids the live eCFR fetch.
+// TestRunReportDispatch covers report rendering from findings JSON: format
+// selection, the error paths, and writing to a file. report no longer scans; it
+// consumes the JSON that scan and review-code emit.
 func TestRunReportDispatch(t *testing.T) {
 	silenceStdout(t)
-	gappy := writeTemp(t, "gappy.json", gappyTemplate)
+	findings := writeTemp(t, "findings.json",
+		`[{"file":"t.yaml","citation":"164.312(a)(2)(iv)","resource":"Data","issue":"no encryption","remediation":"add encryption","verify":""}]`)
 	out := filepath.Join(t.TempDir(), "report.csv")
 
-	if code := runReport([]string{"--format", "csv", "--out", out, gappy}); code != 0 {
+	if code := runReport([]string{"--format", "csv", "--out", out, findings}); code != 0 {
 		t.Fatalf("csv report exit = %d, want 0", code)
 	}
 	data, err := os.ReadFile(out)
@@ -180,12 +181,37 @@ func TestRunReportDispatch(t *testing.T) {
 	if !strings.Contains(string(data), "Citation,Control,Resource,Issue,Remediation") {
 		t.Errorf("csv report missing header: %q", data)
 	}
+	if !strings.Contains(string(data), "164.312(a)(2)(iv)") {
+		t.Errorf("csv report missing the finding: %q", data)
+	}
 
-	if code := runReport([]string{"--format", "bogus", gappy}); code != 2 {
+	if code := runReport([]string{"--format", "bogus", findings}); code != 2 {
 		t.Errorf("unknown format exit = %d, want 2", code)
 	}
-	if code := runReport(nil); code != 2 {
-		t.Errorf("no-paths exit = %d, want 2", code)
+	if code := runReport([]string{filepath.Join(t.TempDir(), "nope.json")}); code != 2 {
+		t.Errorf("missing input file exit = %d, want 2", code)
+	}
+}
+
+// report merges multiple findings-JSON inputs into one document, so a scan and a
+// review-code run can be combined.
+func TestRunReportMergesFiles(t *testing.T) {
+	silenceStdout(t)
+	infra := writeTemp(t, "infra.json",
+		`[{"file":"infra.yaml","citation":"164.312(b)","resource":"(template)","issue":"no trail","remediation":"add a trail","verify":""}]`)
+	app := writeTemp(t, "app.json",
+		`[{"file":"app.py","citation":"164.312(e)(1)","resource":"line 5: verify=False","issue":"tls off","remediation":"enable","verify":""}]`)
+	out := filepath.Join(t.TempDir(), "merged.csv")
+
+	if code := runReport([]string{"--format", "csv", "--out", out, infra, app}); code != 0 {
+		t.Fatalf("merged report exit = %d, want 0", code)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "164.312(b)") || !strings.Contains(string(data), "164.312(e)(1)") {
+		t.Errorf("merged report missing a source's findings: %q", data)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
 )
 
 // jsonFinding is one finding in the machine-readable JSON output.
@@ -39,6 +40,38 @@ func JSON(results []Result) (string, error) {
 		return "", err
 	}
 	return string(b), nil
+}
+
+// ParseJSON reconstructs scan results from the JSON produced by JSON. It is the
+// inverse of JSON, so the output of `scan --format json` (or `review-code`) can
+// be fed to the report renderer. Findings are grouped by file in first-seen
+// order; account-level findings round-trip back under the AccountScope path.
+// (The Verify link is not stored on a Result; JSON recomputes it from the
+// citation, so a JSON->ParseJSON->JSON round-trip is stable.)
+func ParseJSON(data []byte) ([]Result, error) {
+	var findings []jsonFinding
+	if err := json.Unmarshal(data, &findings); err != nil {
+		return nil, err
+	}
+	var order []string
+	byPath := map[string][]iac.Finding{}
+	for _, f := range findings {
+		if _, seen := byPath[f.File]; !seen {
+			order = append(order, f.File)
+		}
+		byPath[f.File] = append(byPath[f.File], iac.Finding{
+			Resource:    f.Resource,
+			Type:        f.Type,
+			Citation:    f.Citation,
+			Issue:       f.Issue,
+			Remediation: f.Remediation,
+		})
+	}
+	results := make([]Result, 0, len(order))
+	for _, path := range order {
+		results = append(results, Result{Path: path, Findings: byPath[path]})
+	}
+	return results, nil
 }
 
 // SARIF 2.1.0 types (minimal subset: tool driver + rules + results).

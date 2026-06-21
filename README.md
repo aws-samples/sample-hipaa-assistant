@@ -42,17 +42,20 @@ To update later, re-run the `go install` command above. To build from a local cl
 
 Point it at a file or directory of CloudFormation or Terraform. `scan` runs offline, needs no AWS
 credentials, reads `.tf`/`.json`/`.yaml`/`.yml`, and ignores the rest, so you can aim it at a whole repo.
+It prints findings as **JSON** by default; pipe that to `report` for a shareable document, or use
+`--format text` for a quick human-readable summary (`--format sarif` for CI).
 
 ```sh
-hipaa-assistant scan path/to/template.yaml
+hipaa-assistant scan infra/                                            # JSON findings
+hipaa-assistant scan infra/ | hipaa-assistant report --format html --out report.html
+hipaa-assistant scan --format text infra/                             # readable summary
 ```
 
 ```text
-$ hipaa-assistant scan template.yaml
+$ hipaa-assistant scan --format text template.yaml
 Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
 
 2 potential issue(s) across 1 file(s): 1 on resources, 1 account-level.
-Re-run with --verbose for full remediation and citation links, or `hipaa-assistant report <path>` for a shareable document.
 
 template.yaml
   [164.312(a)(2)(iv)] PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
@@ -70,11 +73,12 @@ Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an
 `scan` checks infrastructure; `review-code` checks application source for the cited code concerns (disabled
 TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). Reviewing code needs an LLM, so this
 command calls **Amazon Bedrock**: it needs AWS credentials and access to the Claude Sonnet model
-(`us.anthropic.claude-sonnet-4-6`) enabled in your account (it still embeds no model). Only
-findings whose quote is verbatim in the file are reported.
+(`us.anthropic.claude-sonnet-4-6`) enabled in your account (it still embeds no model). It prints JSON
+findings (same shape as `scan`); only findings whose quote is verbatim in the file are reported.
 
 ```sh
-hipaa-assistant review-code path/to/src/   # --region (default us-east-2), --format text|json|sarif, --fail-on-findings
+hipaa-assistant review-code src/                                       # --region (default us-east-2)
+hipaa-assistant review-code src/ | hipaa-assistant report --format html --out code-report.html
 ```
 
 For interactive code review without Bedrock, ask your assistant (it uses the `review_code` MCP tool).
@@ -153,8 +157,13 @@ emits findings as JSON.
 
 ## Reports
 
+`report` turns findings JSON (from `scan` or `review-code`) into a shareable **html**, **md**, or **csv**
+document. It reads from stdin, or from one or more JSON files which it merges, so one report can combine
+infrastructure and code findings.
+
 ```sh
-hipaa-assistant report --format html --out report.html infra/   # also: md | csv
+hipaa-assistant scan infra/ | hipaa-assistant report --format html --out report.html
+hipaa-assistant report --format html --out report.html infra.json code.json   # merge multiple sources
 ```
 
 ## Security

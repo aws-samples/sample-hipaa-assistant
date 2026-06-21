@@ -8,8 +8,10 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"runtime/debug"
+	"strings"
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
@@ -67,17 +69,17 @@ Usage:
   hipaa-assistant <command> [options] <file|dir>...
 
 Commands:
-  scan          Scan CloudFormation/Terraform for potential HIPAA issues (offline)
-  review-code   Review application code for HIPAA issues (uses Amazon Bedrock)
-  report        Generate a shareable findings report (html, md, or csv)
+  scan          Scan CloudFormation/Terraform for potential HIPAA issues (offline; JSON output)
+  review-code   Review application code for HIPAA issues (uses Amazon Bedrock; JSON output)
+  report        Render findings JSON (from scan or review-code) into an html/md/csv document
   mcp           Run the MCP server over stdio for Kiro or another MCP client such as Claude
   version       Print the version
 
 Examples:
   hipaa-assistant scan infra/
   hipaa-assistant scan --fail-on-findings --format sarif infra/
-  hipaa-assistant review-code --region us-east-2 src/
-  hipaa-assistant report --format html --out report.html infra/
+  hipaa-assistant scan infra/ | hipaa-assistant report --format html --out report.html
+  hipaa-assistant review-code src/ | hipaa-assistant report --format md
 
 Run 'hipaa-assistant <command> -h' for a command's options.
 
@@ -85,9 +87,9 @@ Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
 
 const (
-	scanUsage       = "hipaa-assistant scan [--fail-on-findings] [--verbose] [--format text|json|sarif] <file|dir>..."
-	reviewCodeUsage = "hipaa-assistant review-code [--model M] [--region R] [--format text|json|sarif] [--verbose] [--fail-on-findings] <file|dir>..."
-	reportUsage     = "hipaa-assistant report [--format html|md|csv] [--out file] <file|dir>..."
+	scanUsage       = "hipaa-assistant scan [--format json|text|sarif] [--fail-on-findings] [--verbose] <file|dir>..."
+	reviewCodeUsage = "hipaa-assistant review-code [--model M] [--region R] [--format json|text|sarif] [--verbose] [--fail-on-findings] <file|dir>..."
+	reportUsage     = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (reads JSON from stdin if no files given)"
 )
 
 func main() {
@@ -150,7 +152,7 @@ func runScan(args []string) int {
 		"exit non-zero (1) when potential issues are found; for CI and pre-commit gates")
 	verbose := flags.Bool("verbose", false,
 		"include the full issue, remediation, and verify link for each finding")
-	format := flags.String("format", "text", "output format: text, json, or sarif")
+	format := flags.String("format", "json", "output format: json, text, or sarif")
 	if helpRequested(args) {
 		showHelp(flags, scanUsage)
 		return 0
@@ -249,7 +251,7 @@ func printScanText(results []scan.Result, verbose bool) bool {
 		fmt.Printf("\n%d potential issue(s) across %d file(s).\n", resourceCount, len(files))
 	}
 	if !verbose {
-		fmt.Println("Re-run with --verbose for full remediation and citation links, or `hipaa-assistant report <path>` for a shareable document.")
+		fmt.Println("Re-run with --verbose for full remediation and citation links, or pipe the default JSON to `hipaa-assistant report` for a shareable document.")
 	}
 
 	for _, g := range files {
@@ -307,7 +309,7 @@ func runReviewCode(args []string) int {
 	flags := flag.NewFlagSet("review-code", flag.ContinueOnError)
 	model := flags.String("model", code.DefaultModelID, "Bedrock model or inference profile ID")
 	region := flags.String("region", code.DefaultRegion, "AWS Region for Bedrock")
-	format := flags.String("format", "text", "output format: text, json, or sarif")
+	format := flags.String("format", "json", "output format: json, text, or sarif")
 	verbose := flags.Bool("verbose", false, "include the full issue, remediation, and verify link for each finding")
 	failOnFindings := flags.Bool("fail-on-findings", false, "exit non-zero (1) when findings are present; for CI gates")
 	if helpRequested(args) {
@@ -404,6 +406,10 @@ func truncate(s string, n int) string {
 
 // runReport scans the given paths and writes a compliance report in the chosen
 // format (html, md, or csv) to a file or stdout.
+// runReport renders findings JSON (from scan or review-code) into a shareable
+// document. It reads one or more findings-JSON files (merged in order) or, when
+// none are given, piped stdin. It does not scan; analysis lives in scan and
+// review-code, so the same JSON from either feeds the one renderer here.
 func runReport(args []string) int {
 	flags := flag.NewFlagSet("report", flag.ContinueOnError)
 	format := flags.String("format", "html", "report format: html, md, or csv")
@@ -415,20 +421,15 @@ func runReport(args []string) int {
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	paths := flags.Args()
-	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage:", reportUsage)
-		return 2
-	}
 
-	results, err := scan.Paths(paths)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+	results, ok := readFindings(flags.Args())
+	if !ok {
 		return 2
 	}
 	items := report.ItemsFrom(results)
 
 	var output string
+	var err error
 	switch *format {
 	case "html":
 		output, err = report.HTML(items)
@@ -455,4 +456,51 @@ func runReport(args []string) int {
 	}
 	fmt.Fprintln(os.Stderr, "wrote", *outPath)
 	return 0
+}
+
+// readFindings loads findings JSON from the given files (merged in order) or,
+// when none are given, from piped stdin. It returns ok=false (after printing an
+// error or usage to stderr) when there is no input or a source can't be read or
+// parsed. Merging lets one report combine, for example, scan and review-code
+// output.
+func readFindings(files []string) ([]scan.Result, bool) {
+	if len(files) > 0 {
+		var results []scan.Result
+		for _, f := range files {
+			data, err := os.ReadFile(f)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+				return nil, false
+			}
+			r, err := scan.ParseJSON(data)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "hipaa-assistant: %s: not valid findings JSON (%v)\n", f, err)
+				return nil, false
+			}
+			results = append(results, r...)
+		}
+		return results, true
+	}
+
+	// No files: read findings from piped stdin. A terminal (or no pipe) means
+	// nothing was provided, so show usage rather than block on a read.
+	if info, err := os.Stdin.Stat(); err != nil || info.Mode()&os.ModeCharDevice != 0 {
+		fmt.Fprintln(os.Stderr, "Usage:", reportUsage)
+		return nil, false
+	}
+	data, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return nil, false
+	}
+	if len(strings.TrimSpace(string(data))) == 0 {
+		fmt.Fprintln(os.Stderr, "Usage:", reportUsage)
+		return nil, false
+	}
+	results, err := scan.ParseJSON(data)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant: stdin: not valid findings JSON:", err)
+		return nil, false
+	}
+	return results, true
 }
