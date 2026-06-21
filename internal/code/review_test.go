@@ -86,14 +86,89 @@ func TestReviewVerifiesAcrossFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := fakeAnalyzer{resp: `[{"citation":"164.312(e)(1)","line":1,"quote":"verify = False","issue":"TLS off","remediation":"enable"}]`}
-	got, err := Review(context.Background(), []string{dir}, fake, nil)
+	got, skipped, err := Review(context.Background(), []string{dir}, fake, nil)
 	if err != nil {
 		t.Fatalf("Review: %v", err)
+	}
+	if len(skipped) != 0 {
+		t.Fatalf("expected no skipped files, got %v", skipped)
 	}
 	if len(got) != 1 {
 		t.Fatalf("expected 1 finding (only client.py is a source file), got %d", len(got))
 	}
 	if filepath.Base(got[0].File) != "client.py" {
 		t.Errorf("expected finding on client.py, got %q", got[0].File)
+	}
+}
+
+// extractFindings recovers the findings array even when the model wraps it in
+// fences, prefaces it with prose (including a bracketed citation), or wraps it
+// in an object; an empty array yields no findings.
+func TestExtractFindingsTolerant(t *testing.T) {
+	good := `{"citation":"164.312(e)(1)","line":1,"quote":"verify = False","issue":"x","remediation":"y"}`
+	cases := []struct {
+		name string
+		raw  string
+		want int
+	}{
+		{"bare array", "[" + good + "]", 1},
+		{"fenced", "```json\n[" + good + "]\n```", 1},
+		{"prose prefix with bracketed citation", "Found [164.312(e)(1)] here:\n[" + good + "]", 1},
+		{"object wrapped", `{"findings":[` + good + `]}`, 1},
+		{"empty array", "[]", 0},
+	}
+	for _, c := range cases {
+		fs, err := extractFindings(c.raw)
+		if err != nil {
+			t.Errorf("%s: unexpected error %v", c.name, err)
+			continue
+		}
+		if len(fs) != c.want {
+			t.Errorf("%s: got %d findings, want %d", c.name, len(fs), c.want)
+		}
+	}
+}
+
+// A response with no parseable findings array errors (so the caller skips that
+// file) rather than being mistaken for a clean result. Malformed JSON is never
+// "repaired" into findings.
+func TestExtractFindingsRejectsNonJSON(t *testing.T) {
+	if _, err := extractFindings("No issues found in this file."); err == nil {
+		t.Error("expected error for prose with no JSON array")
+	}
+	if _, err := extractFindings(`["citation": "164.312(e)(1)"]`); err == nil {
+		t.Error("expected error for malformed array (missing object braces)")
+	}
+}
+
+type pathAnalyzer struct{ byBase map[string]string }
+
+func (p pathAnalyzer) Analyze(_ context.Context, path string, _ []byte) (string, error) {
+	return p.byBase[filepath.Base(path)], nil
+}
+
+// One file's unparseable model response is skipped (reported in skipped) and the
+// review continues; the good file's finding is still returned, and there is no
+// hard error.
+func TestReviewSkipsUnparseableAndContinues(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"good.py", "bad.py"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(reviewSrc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake := pathAnalyzer{byBase: map[string]string{
+		"good.py": `[{"citation":"164.312(e)(1)","line":1,"quote":"verify = False","issue":"TLS off","remediation":"enable"}]`,
+		"bad.py":  `["citation": "164.312(e)(1)", oops not json`,
+	}}
+	got, skipped, err := Review(context.Background(), []string{dir}, fake, nil)
+	if err != nil {
+		t.Fatalf("Review returned a hard error for one bad file: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("expected 1 finding from good.py, got %d", len(got))
+	}
+	if len(skipped) != 1 || filepath.Base(skipped[0]) != "bad.py" {
+		t.Fatalf("expected bad.py skipped, got %v", skipped)
 	}
 }

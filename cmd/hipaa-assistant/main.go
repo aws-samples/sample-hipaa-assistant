@@ -329,11 +329,14 @@ func runReviewCode(args []string) int {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
-	findings, err := code.Review(ctx, paths, analyzer, reviewProgress())
+	findings, skipped, err := code.Review(ctx, paths, analyzer, reviewProgress())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant: code review failed:", err)
 		fmt.Fprintf(os.Stderr, "review-code calls Amazon Bedrock. Confirm AWS credentials for region %s, that access to model %s is enabled, and that the role allows bedrock:InvokeModel and bedrock:GetInferenceProfile.\n", *region, *model)
 		return 2
+	}
+	for _, p := range skipped {
+		fmt.Fprintf(os.Stderr, "hipaa-assistant: skipped %s (model response was not valid JSON findings)\n", p)
 	}
 
 	results := reviewResults(findings)
