@@ -115,8 +115,8 @@ func Walk(paths []string, exts map[string]bool) ([]File, error) {
 
 // AccountScope is the Result.Path used for account-level findings (for example
 // audit controls) that Paths has deduplicated across all scanned files. Every
-// consumer — text, JSON, SARIF, and the report — reads the same Paths output,
-// so they agree on what was found.
+// consumer (the human summary, JSON, and the report) reads the same Paths
+// output, so they agree on what was found.
 const AccountScope = "(account-level)"
 
 // Paths scans the given files and directories and returns, for each file, its

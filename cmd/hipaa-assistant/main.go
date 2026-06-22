@@ -127,6 +127,14 @@ func main() {
 	}
 }
 
+// fail prints a tool error to stderr (with the program prefix) and returns the
+// operational exit code (2). It collapses the print-then-return-2 pattern that
+// every operational error in the CLI shares.
+func fail(err error) int {
+	fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+	return 2
+}
+
 // helpRequested reports whether the args ask for a command's help, so help can
 // be sent to stdout with a zero exit (per CLI convention) rather than treated
 // as an error.
@@ -191,8 +199,7 @@ func runReviewInfra(args []string) int {
 
 	results, err := scan.Paths(paths)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	return emitAndGate(results, *out, *jsonOut, *failOnFindings)
 }
@@ -235,12 +242,10 @@ func writeDocument(items []report.Item, outPath string) int {
 	}
 	doc, err := renderReport(items, format)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	if err := os.WriteFile(outPath, []byte(doc), 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	fmt.Fprintln(os.Stderr, "wrote", outPath)
 	return 0
@@ -256,8 +261,7 @@ func emitFindings(results []scan.Result, outPath string, jsonOut bool) int {
 	case jsonOut:
 		out, err := scan.JSON(results)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-			return 2
+			return fail(err)
 		}
 		fmt.Println(out)
 	default:
@@ -385,8 +389,7 @@ func runReviewCode(args []string) int {
 	ctx := context.Background()
 	analyzer, err := code.NewBedrockAnalyzer(ctx, *region, *model)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	findings, skipped, err := code.Review(ctx, paths, analyzer, reviewProgress())
 	if err != nil {
@@ -464,8 +467,7 @@ func runInstallMCP(args []string) int {
 
 	exe, err := os.Executable()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved
@@ -487,8 +489,7 @@ func runInstallMCP(args []string) int {
 	if *kiro {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-			return 2
+			return fail(err)
 		}
 		if c := writeMCPConfig(filepath.Join(home, ".kiro", "settings", "mcp.json"), server); c != 0 {
 			code = c
@@ -513,8 +514,7 @@ func writeMCPConfig(path string, server map[string]any) int {
 			return 2
 		}
 	} else if !os.IsNotExist(err) {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 
 	servers, ok := config["mcpServers"].(map[string]any)
@@ -525,17 +525,14 @@ func writeMCPConfig(path string, server map[string]any) int {
 	servers["hipaa-assistant"] = server
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	out, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	fmt.Fprintf(os.Stderr, "wrote %s; reload your assistant to pick up the hipaa-assistant tools\n", path)
 	return 0
@@ -572,8 +569,7 @@ func runReport(args []string) int {
 	}
 	output, err := renderReport(items, *format)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
+		return fail(err)
 	}
 	fmt.Print(output)
 	return 0

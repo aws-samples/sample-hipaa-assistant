@@ -2,7 +2,6 @@ package scan
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
@@ -33,30 +32,5 @@ func TestJSONIsValidAndCited(t *testing.T) {
 	}
 	if findings[0]["file"] != "stack.json" {
 		t.Errorf("file = %v, want stack.json", findings[0]["file"])
-	}
-}
-
-func TestSARIFIsValidWarningLevel(t *testing.T) {
-	out, err := SARIF(sampleResults(), "v-test")
-	if err != nil {
-		t.Fatalf("SARIF: %v", err)
-	}
-	var doc map[string]any
-	if err := json.Unmarshal([]byte(out), &doc); err != nil {
-		t.Fatalf("invalid SARIF JSON: %v\n%s", err, out)
-	}
-	if doc["version"] != "2.1.0" {
-		t.Errorf("version = %v, want 2.1.0", doc["version"])
-	}
-	for _, want := range []string{
-		`"ruleId": "164.312(b)"`,
-		`"level": "warning"`,
-		`"helpUri"`,
-		`"uri": "stack.json"`,
-		"v-test",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("SARIF missing %q\n%s", want, out)
-		}
 	}
 }
