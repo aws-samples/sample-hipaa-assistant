@@ -1,114 +1,138 @@
 # HIPAA Assistant
 
-CFR-grounded HIPAA Security Rule guidance for healthcare and life-sciences startups on AWS. Every answer
-quotes verbatim [eCFR](https://www.ecfr.gov/developers) text with its citation, version date, and a source
-URL you can verify. It runs in your AI assistant (Kiro, or another MCP client such as Claude) and ships no
-model. Pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
-and AWS Security Hub for continuous coverage of deployed resources.
+**Find the handful of things in your AWS setup that would fail a HIPAA Security Rule review, before a
+customer, auditor, or BAA asks.** Point it at your CloudFormation/Terraform (or your application code) and it
+lists the gaps in plain terms, each tied to the **verbatim** Code of Federal Regulations text it comes from.
+It runs in your terminal or inside your AI assistant (Kiro, or another MCP client such as Claude), needs no
+account to start, and ships no model.
+
+```text
+$ hipaa-assistant review-infra
+Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
+
+2 potential issue(s) to review. Advisory and cited to the eCFR; this is not a compliance determination.
+
+infra/db.yaml
+  PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
+    Remediation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). ...
+    HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
+
+Account-level
+  No AWS::CloudTrail::Trail is defined; audit controls require recording and examining activity on systems that contain ePHI. ... Confirm one exists.
+    Remediation: Configure an audit trail (AWS::CloudTrail::Trail, multi-region, with log-file validation) ...
+    HIPAA Security Rule 164.312(b) (Audit controls). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)
+
+Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
+```
+
+It never invents requirements or paraphrases the law: every finding cites a control and links to the exact
+eCFR paragraph, which you read verbatim.
 
 > [!IMPORTANT]
-> **Cited guidance, not legal advice.** This does not guarantee HIPAA compliance, never reports a resource as
+> Cited guidance, not legal advice. It does not guarantee HIPAA compliance, never reports a resource as
 > "compliant," and cannot know which resources hold ePHI. Confirm compliance with qualified counsel and your
 > security and privacy officers.
 
-![HIPAA Assistant architecture](docs/architecture.svg)
+## Install
 
-## Prerequisites
-
-- [Go](https://go.dev/dl/) 1.26+ (or a prebuilt release binary).
-- For the conversational tools, an MCP client such as Kiro or Claude. `review-infra` and `report` run standalone.
-- First run fetches CFR text from `www.ecfr.gov` (then cached). `review-infra`/`report` need no AWS credentials; `review-code` calls Amazon Bedrock (see below).
-
-## Quick start
-
-### Install
-
-Install with Go 1.26+:
+Pick whichever fits; all give the same `hipaa-assistant` command.
 
 ```sh
+# Go 1.26+ (installs to $(go env GOPATH)/bin)
 go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
+
+# Docker (no Go toolchain needed)
+docker build -t hipaa-assistant "https://github.com/aws-samples/sample-hipaa-assistant.git"
+docker run --rm -v "$PWD:/src" -w /src hipaa-assistant review-infra
 ```
 
-1. This installs `hipaa-assistant` to `$(go env GOPATH)/bin` (usually `~/go/bin`).
-2. If the command is "not found", add that directory to your `PATH` (zsh; use `~/.bashrc` for bash), then reopen your shell:
-   ```sh
-   echo 'export PATH="$HOME/go/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
-   ```
-3. Confirm it works: `hipaa-assistant version`.
+Prebuilt binaries for macOS, Linux, and Windows are on the
+[Releases](https://github.com/aws-samples/sample-hipaa-assistant/releases) page. If `go install` put the
+binary somewhere off your `PATH`, add `$(go env GOPATH)/bin` to it. To build from a local clone, see
+[Build from source](#build-from-source).
 
-To update later, re-run the `go install` command above. To build from a local clone instead, see [Build from source](#build-from-source).
+## Use it
 
-### Review infrastructure
-
-Point it at a file or directory of CloudFormation or Terraform. `review-infra` runs offline, needs no AWS
-credentials, reads `.tf`/`.json`/`.yaml`/`.yml`, and ignores the rest, so you can aim it at a whole repo. It
-prints findings as JSON; add `--out report.html` (or `.md`/`.csv`) for a shareable document.
+**Review your infrastructure** (CloudFormation or Terraform; the current directory by default, no AWS
+credentials needed):
 
 ```sh
-hipaa-assistant review-infra infra/                                    # JSON findings
-hipaa-assistant review-infra --out report.html infra/                  # shareable report (.html, .md, or .csv)
+hipaa-assistant review-infra                            # the current directory
+hipaa-assistant review-infra infra/                     # a file or directory
+hipaa-assistant review-infra --out report.html infra/   # a shareable report (.html, .md, or .csv)
 ```
 
-> AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`. CDK isn't scanned directly.
+> AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`.
 
-### Review application code
-
-`review-infra` checks infrastructure; `review-code` checks application source for the cited code concerns (disabled
-TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). Reviewing code needs an LLM, so this
-command calls **Amazon Bedrock**: it needs AWS credentials and access to the Claude Sonnet model
-(`us.anthropic.claude-sonnet-4-6`) enabled in your account (it still embeds no model). It prints JSON
-findings (same shape as `review-infra`); only findings whose quote is verbatim in the file are reported.
+**Use it inside your AI assistant** so you can ask in plain language (and review application code with no
+extra AWS setup). One command wires it up; then reload your assistant:
 
 ```sh
-hipaa-assistant review-code src/                                       # JSON findings; --region (default us-east-2)
-hipaa-assistant review-code --out code-report.html src/                # shareable report
+hipaa-assistant install-mcp --kiro      # or --claude
 ```
 
-For interactive code review without Bedrock, ask your assistant (it uses the `review_code` MCP tool).
+Then ask, for example: *"What does HIPAA require for encrypting patient data at rest on AWS?"*, *"Review this
+CloudFormation for HIPAA gaps,"* or *"What should I check in this code before it handles patient data?"* Every
+answer carries the citation, version date, and a link to the verbatim eCFR.
 
-### Build from source
+## Advanced usage
 
-Clone the repo and install onto your `PATH`:
+### Gate a pull request or CI build
+
+Use the GitHub Action to fail a build when potential issues are found:
+
+```yaml
+# .github/workflows/hipaa.yml
+name: HIPAA review
+on: [pull_request]
+jobs:
+  review-infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-samples/sample-hipaa-assistant@v1
+        with:
+          path: infra/
+```
+
+Or gate from any shell with `--fail-on-findings` (exit `1` when issues are present, `0` when clean, `2` on a
+usage or operational error):
 
 ```sh
-git clone https://github.com/aws-samples/sample-hipaa-assistant.git
-cd sample-hipaa-assistant
-go install ./cmd/hipaa-assistant
+hipaa-assistant review-infra --fail-on-findings infra/
 ```
 
-This installs to `$(go env GOPATH)/bin` (see the `PATH` note under [Install](#install)). Re-run
-`go install ./cmd/hipaa-assistant` after pulling changes to update.
+Add `--json` to either review command for machine-readable findings to pipe into other tooling.
 
-To build a local binary in the repo instead (run it with the `./` prefix):
+### Review application code (Amazon Bedrock)
+
+`review-infra` checks infrastructure; `review-code` checks application source for the cited code concerns
+(disabled TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). Reviewing code needs an LLM,
+so this command calls **Amazon Bedrock**: it needs AWS credentials and access to the Claude Sonnet model
+(`us.anthropic.claude-sonnet-4-6`) enabled in your account (it still ships no model). Only findings whose
+quote is verbatim in the file are reported.
 
 ```sh
-go build -o hipaa-assistant ./cmd/hipaa-assistant
-./hipaa-assistant review-infra path/to/template.yaml
+hipaa-assistant review-code src/                          # --region (default us-east-2)
+hipaa-assistant review-code --out code-report.html src/   # a shareable report
 ```
 
-## Use it in your assistant (MCP)
+If you would rather not set up Bedrock, ask your assistant to review the code instead (the `review_code` MCP
+tool; no extra AWS setup).
 
-Point an MCP-capable assistant (Kiro, or another MCP client such as Claude) at the built binary, using its
-**absolute path**, then reload the client after editing the config.
+### Combine infrastructure and code into one report
 
-```json
-{
-  "mcpServers": {
-    "hipaa-assistant": { "command": "/path/to/hipaa-assistant", "args": ["mcp"] }
-  }
-}
+Run both with `--json` and pipe them to `report`, which merges the findings (no intermediate files):
+
+```sh
+{ hipaa-assistant review-infra --json infra/; hipaa-assistant review-code --json src/; } | hipaa-assistant report --out report.html
 ```
 
-Where this `mcpServers` block goes (it is the same for each):
+### MCP tools
 
-- **Kiro**: `.kiro/settings/mcp.json` in your workspace, or `~/.kiro/settings/mcp.json` for all workspaces.
-- **Claude Code**: `.mcp.json` in your project, or run `claude mcp add hipaa-assistant /path/to/hipaa-assistant mcp`.
-
-`command` must be the **absolute path** to a local executable (run over stdio, not a URL), for example `$(go env GOPATH)/bin/hipaa-assistant` from `go install`.
-
-Then ask in plain language. For example: *"What does HIPAA require for encrypting patient data at rest on
-AWS?"*, *"Scan this CloudFormation for HIPAA gaps: …"*, or *"What should I check in this client code before
-it handles patient data?"* Every answer carries the citation, version date, and source URL.
+`install-mcp` writes the client config for you. To wire it manually, point your client at the binary's
+absolute path running `hipaa-assistant mcp` over stdio (`.kiro/settings/mcp.json` for Kiro, `.mcp.json` for
+Claude Code). The server exposes:
 
 | Tool | What it does |
 |---|---|
@@ -120,39 +144,23 @@ it handles patient data?"* Every answer carries the citation, version date, and 
 | `review_posture` | Review already-deployed resources, gathered read-only (no credentials handled). |
 | `generate_report` | Produce a shareable findings report (cited to eCFR) for a compliance officer. |
 
-## Shift left (pre-commit and CI)
-
-`--fail-on-findings` makes `review-infra` exit non-zero to gate a commit or pull request.
-
-```yaml
-# .pre-commit-config.yaml
-repos:
-  - repo: https://github.com/aws-samples/sample-hipaa-assistant
-    rev: v0.1.0
-    hooks:
-      - id: hipaa-assistant
-```
-
-Exit codes: `0` clean or advisory, `1` issues with `--fail-on-findings`, `2` usage or operational error.
-
-In CI, gate with `--fail-on-findings`; the default JSON output can be consumed by other tooling.
-
-## Reports
-
-For a shareable document, add `--out report.html` (or `.md`/`.csv`) to `review-infra` or `review-code`; the format
-comes from the extension, no pipe needed.
+### Build from source
 
 ```sh
-hipaa-assistant review-infra --out report.html infra/
-hipaa-assistant review-code --out code-report.html src/
+git clone https://github.com/aws-samples/sample-hipaa-assistant.git
+cd sample-hipaa-assistant
+go install ./cmd/hipaa-assistant   # onto your PATH; re-run after pulling to update
 ```
 
-To **combine** infrastructure and code findings into one report, run both and pipe them to `report`, which
-merges the JSON (no intermediate files):
+## How it works
 
-```sh
-{ hipaa-assistant review-infra infra/; hipaa-assistant review-code src/; } | hipaa-assistant report --out report.html
-```
+It maps each control in the HIPAA Security Rule (45 CFR Part 164, Subpart C) to the AWS configuration that
+implements it, flags the gaps it can see in your templates or code, and grounds every finding in the verbatim
+eCFR text (fetched live on first use, then cached). It does not interpret the regulation or determine
+compliance. Pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
+and AWS Security Hub for continuous coverage of deployed resources.
+
+![HIPAA Assistant architecture](docs/architecture.svg)
 
 ## Security
 

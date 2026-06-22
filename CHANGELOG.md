@@ -11,25 +11,35 @@ which are the things a new version delivers.
 
 ### Changed
 - Renamed the `scan` command to **`review-infra`**, parallel with `review-code`.
-- `review-infra` and `review-code` output **only JSON** to stdout (removed the text and SARIF formats and the
-  `--format`/`--verbose` flags). Add **`--out report.html`** (or `.md`/`.csv`) to write a shareable report
-  directly, with the format taken from the file extension.
+- `review-infra` and `review-code` print a **readable, action-first summary by default** (the resource and the
+  gap, the remediation, then the control citation with a link to the verbatim eCFR paragraph). Use **`--json`**
+  for machine-readable findings, or **`--out report.html`** (`.md`/`.csv`) for a shareable document; the format
+  comes from the extension. Output precedence: `--out` > `--json` > human. The regulation is never paraphrased
+  in the output: each finding carries its citation and a verify link to the verbatim eCFR.
+- **Zero-config:** the path is optional for `review-infra`/`review-code`; with none they review the current
+  directory, so `hipaa-assistant review-infra` just works.
 - `report` no longer scans; it renders findings **JSON** into html/md/csv (format from the `--out` extension)
-  and **merges** one or more concatenated JSON arrays, so piping both commands produces one combined report:
-  `{ review-infra infra/; review-code src/; } | report --out report.html`. Added `scan.ParseJSON` (the inverse
-  of the JSON output, accepting multiple arrays) as the shared contract.
+  and **merges** one or more concatenated JSON arrays, so piping both commands (with `--json`) produces one
+  combined report: `{ review-infra --json infra/; review-code --json src/; } | report --out report.html`. Added
+  `scan.ParseJSON` (the inverse of the JSON output, accepting multiple arrays) as the shared contract.
 
 ### Added
+- **`install-mcp`** command: `hipaa-assistant install-mcp [--kiro|--claude]` writes the MCP client config
+  pointing at this binary's resolved absolute path (merging into any existing `mcpServers`), so wiring the
+  assistant is one command. With no flag it prints the snippet.
+- **Frictionless install:** a Docker-based **GitHub Action** (`action.yml`, builds from the repo `Dockerfile`)
+  to gate CI with no local install, and a multi-stage distroless `Dockerfile` for a no-Go local path. Prebuilt
+  release binaries continue to come from GoReleaser + the release workflow.
 - CLI ergonomics: `hipaa-assistant`, `help`, `-h`, and `--help` now print a command overview with examples to
   stdout and exit 0 (no longer treated as an error); each subcommand's `-h`/`--help` prints its usage line and
   options to stdout and exits 0; an unknown command prints a short error to stderr and points at `--help`.
 - `review-code` CLI subcommand: an opt-in, Bedrock-backed review of application source for the cited HIPAA
   code concerns (disabled TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). It keeps only
   findings whose quote is verbatim in the file and whose citation is a recognized concern (anti-hallucination
-  gate), outputs JSON (with `--out` for a report and `--fail-on-findings` for CI). Defaults to the
-  current Claude Sonnet (`us.anthropic.claude-sonnet-4-6`) in `us-east-2`; needs AWS credentials + Bedrock
-  model access. `review-infra`/`report` remain creds-free, and the tool still embeds no model. The MCP
-  `review_code` tool (assistant-driven) is unchanged.
+  gate), prints findings like `review-infra` (readable summary, `--json`, or `--out` report; `--fail-on-findings`
+  for CI). Defaults to the current Claude Sonnet (`us.anthropic.claude-sonnet-4-6`) in `us-east-2`; needs AWS
+  credentials + Bedrock model access. `review-infra`/`report` remain creds-free, and the tool still embeds no
+  model. The MCP `review_code` tool (assistant-driven) is unchanged.
 
 ### Changed
 - The report's three formats (HTML, Markdown, CSV) now present the **same columns** — Citation, Control,
