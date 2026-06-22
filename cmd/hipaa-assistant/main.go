@@ -324,28 +324,20 @@ func reviewProgress() func(done, total int, path string) {
 // file) so review-code reuses the same output path as scan. The locator carries
 // the line and the verbatim quote that grounds the finding.
 func reviewResults(findings []code.Finding) []scan.Result {
-	byFile := map[string][]iac.Finding{}
-	var order []string
+	b := scan.NewResultBuilder()
 	for _, f := range findings {
-		if _, seen := byFile[f.File]; !seen {
-			order = append(order, f.File)
-		}
 		locator := fmt.Sprintf("line %d", f.Line)
 		if q := truncate(f.Quote, 100); q != "" {
 			locator += ": " + q
 		}
-		byFile[f.File] = append(byFile[f.File], iac.Finding{
+		b.Add(f.File, iac.Finding{
 			Resource:    locator,
 			Citation:    f.Citation,
 			Issue:       f.Issue,
 			Remediation: f.Remediation,
 		})
 	}
-	results := make([]scan.Result, 0, len(order))
-	for _, file := range order {
-		results = append(results, scan.Result{Path: file, Findings: byFile[file]})
-	}
-	return results
+	return b.Results()
 }
 
 // truncate shortens a string to at most n runes, appending an ellipsis.

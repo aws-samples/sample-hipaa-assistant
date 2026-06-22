@@ -20,6 +20,36 @@ type Result struct {
 	Findings []iac.Finding
 }
 
+// ResultBuilder groups findings by file path, preserving first-seen order, into
+// []Result. It is the shared shape behind reconstructing results from findings
+// JSON (ParseJSON) and from code-review findings (the CLI's reviewResults).
+type ResultBuilder struct {
+	order  []string
+	byPath map[string][]iac.Finding
+}
+
+// NewResultBuilder returns an empty ResultBuilder.
+func NewResultBuilder() *ResultBuilder {
+	return &ResultBuilder{byPath: map[string][]iac.Finding{}}
+}
+
+// Add records a finding under path, tracking first-seen path order.
+func (b *ResultBuilder) Add(path string, f iac.Finding) {
+	if _, seen := b.byPath[path]; !seen {
+		b.order = append(b.order, path)
+	}
+	b.byPath[path] = append(b.byPath[path], f)
+}
+
+// Results returns one Result per path, in first-seen order.
+func (b *ResultBuilder) Results() []Result {
+	results := make([]Result, 0, len(b.order))
+	for _, path := range b.order {
+		results = append(results, Result{Path: path, Findings: b.byPath[path]})
+	}
+	return results
+}
+
 var iacExtensions = map[string]bool{".tf": true, ".json": true, ".yaml": true, ".yml": true}
 
 // skipDirs are directories not worth walking: version control, dependencies,

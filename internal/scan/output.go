@@ -70,13 +70,9 @@ func ParseJSON(data []byte) ([]Result, error) {
 		findings = append(findings, batch...)
 	}
 
-	var order []string
-	byPath := map[string][]iac.Finding{}
+	b := NewResultBuilder()
 	for _, f := range findings {
-		if _, seen := byPath[f.File]; !seen {
-			order = append(order, f.File)
-		}
-		byPath[f.File] = append(byPath[f.File], iac.Finding{
+		b.Add(f.File, iac.Finding{
 			Resource:    f.Resource,
 			Type:        f.Type,
 			Citation:    f.Citation,
@@ -84,11 +80,7 @@ func ParseJSON(data []byte) ([]Result, error) {
 			Remediation: f.Remediation,
 		})
 	}
-	results := make([]Result, 0, len(order))
-	for _, path := range order {
-		results = append(results, Result{Path: path, Findings: byPath[path]})
-	}
-	return results, nil
+	return b.Results(), nil
 }
 
 // SARIF 2.1.0 types (minimal subset: tool driver + rules + results).
