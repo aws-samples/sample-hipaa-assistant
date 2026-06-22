@@ -151,8 +151,6 @@ Claude Code). The server exposes:
 | `get_regulation` | Return verbatim CFR text with citation, version date, and source URL. |
 | `review_infra` | Review CloudFormation (JSON/YAML) or Terraform for potential issues. |
 | `review_code` | Return the cited HIPAA concerns to check when reviewing application code; the assistant does the analysis. |
-| `review_architecture` | Map diagram components to the controls that apply and what to verify. |
-| `review_posture` | Review already-deployed resources, gathered read-only (no credentials handled). |
 | `generate_report` | Produce a shareable findings report (cited to eCFR) for a compliance officer. |
 
 ### Build from source

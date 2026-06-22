@@ -14,8 +14,8 @@ First release. CFR-grounded HIPAA Security Rule guidance for AWS, in your termin
 ### Added
 
 - **Two surfaces, one cited core.** A CLI (`review-infra`, `review-code`, `report`, `mcp`, `install-mcp`,
-  `version`) and an MCP server exposing seven tools (`find_controls`, `get_regulation`, `review_infra`,
-  `review_code`, `review_architecture`, `review_posture`, `generate_report`). Every result carries the
+  `version`) and an MCP server exposing five tools (`find_controls`, `get_regulation`, `review_infra`,
+  `review_code`, `generate_report`). Every result carries the
   disclaimer plus the verbatim, cited regulation text.
 - **Infrastructure review.** `review-infra` checks CloudFormation (JSON and YAML) and Terraform (HCL) for
   HIPAA Security Rule gaps, with advisory, cited findings, concrete recommendations, and the Required vs
@@ -57,10 +57,6 @@ First release. CFR-grounded HIPAA Security Rule guidance for AWS, in your termin
   (`us.anthropic.claude-sonnet-4-6`) in `us-east-2` and needs AWS credentials plus Bedrock model access;
   `review-infra` and `report` stay creds-free, and the tool ships no model. The MCP `review_code` tool is
   assistant-driven (the assistant analyzes the code; the tool supplies the cited concerns).
-- **`review_posture`** reviews already-deployed resources without ever handling credentials: the assistant
-  gathers configuration read-only, and the same cited rules run over it.
-- **`review_architecture`** maps assistant-identified diagram components to the applicable Technical
-  Safeguards and what to verify.
 - **Reports** (`report` and `generate_report`) in HTML, Markdown, and CSV with the same columns (Citation,
   Control, Resource, Issue, Recommendation); each citation deep-links to the exact eCFR paragraph, and the
   report runs fully offline. HTML embeds a client-side "Download CSV" button. `report` renders findings JSON

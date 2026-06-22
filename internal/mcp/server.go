@@ -15,7 +15,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/aws-samples/sample-hipaa-assistant/internal/arch"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/code"
@@ -51,14 +50,6 @@ func New(regs Regulations, retriever retrieval.Retriever) *Server {
 	return &Server{regs: regs, retriever: retriever}
 }
 
-// liveResource is a deployed resource the assistant gathered read-only (for
-// example via the AWS MCP Server) and normalized to CloudFormation-style shape.
-type liveResource struct {
-	Type       string         `json:"type" jsonschema:"CloudFormation-style resource type, e.g. AWS::RDS::DBInstance."`
-	Name       string         `json:"name,omitempty" jsonschema:"Resource name or identifier."`
-	Properties map[string]any `json:"properties,omitempty" jsonschema:"Resource properties using CloudFormation property names, e.g. StorageEncrypted, PubliclyAccessible."`
-}
-
 // codeFinding is an issue the assistant identified while reviewing source code,
 // tagged with the control citation it maps to.
 type codeFinding struct {
@@ -77,12 +68,6 @@ type (
 	}
 	contentArgs struct {
 		Content string `json:"content" jsonschema:"The infrastructure-as-code to scan (CloudFormation JSON/YAML or Terraform HCL)."`
-	}
-	componentsArgs struct {
-		Components []string `json:"components" jsonschema:"AWS components and data flows identified in the diagram, e.g. [\"Amazon S3 (patient records)\", \"public Application Load Balancer\", \"Amazon RDS\"]."`
-	}
-	resourcesArgs struct {
-		Resources []liveResource `json:"resources" jsonschema:"Deployed resources normalized to CloudFormation-style {type, name, properties}. Gather them read-only first (for example via the AWS MCP Server)."`
 	}
 	reviewCodeArgs struct {
 		Findings []codeFinding `json:"findings,omitempty" jsonschema:"Issues found while reviewing the code. Omit to first retrieve the concerns to check; otherwise tag each issue with its control citation."`
@@ -105,12 +90,6 @@ func (s *Server) MCPServer() *sdk.Server {
 	sdk.AddTool(srv, &sdk.Tool{Name: "review_code",
 		Description: "Review application source for HIPAA Security Rule issues. Use this before answering any question about whether code is HIPAA-compliant or what to check in code that may handle ePHI. Call with no arguments to get the cited concerns to check (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs); you perform the analysis, then call again with findings (each tagged with a control citation) to return them as structured, cited findings with verbatim CFR. Advisory; apply judgment about whether a code path actually handles ePHI; not a guarantee of compliance."},
 		s.reviewCode)
-	sdk.AddTool(srv, &sdk.Tool{Name: "review_architecture",
-		Description: "Given the AWS components you identified in an architecture diagram, return the applicable HIPAA Security Rule controls and what to verify, cited to the verbatim regulation. Use this for any question about whether an architecture or design is HIPAA-compliant. The assistant extracts the components from the image first. A diagram shows topology, not configuration, so this is advisory: it says what to confirm, never that the architecture is compliant."},
-		s.reviewArchitecture)
-	sdk.AddTool(srv, &sdk.Tool{Name: "review_posture",
-		Description: "Review the live posture of already-deployed AWS resources against the HIPAA Security Rule. Use this for any question about whether deployed or existing resources meet HIPAA. Gather the resources READ-ONLY first (for example via the AWS MCP Server) and pass each as {type, name, properties} using CloudFormation-style types and property names. Returns advisory, cited findings with remediation and verbatim CFR. Not a guarantee of compliance."},
-		s.reviewPosture)
 	sdk.AddTool(srv, &sdk.Tool{Name: "generate_report",
 		Description: "Generate a shareable HIPAA Security Rule findings report (Markdown) from CloudFormation or Terraform: a table of findings (citation, control, resource, issue, recommendation) with each citation linking to the eCFR paragraph, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-assistant report --format html|csv'."},
 		s.generateReport)
@@ -218,20 +197,6 @@ func (s *Server) scanIaC(ctx context.Context, _ *sdk.CallToolRequest, in content
 		"No potential HIPAA Security Rule issues found in the provided infrastructure-as-code. This is not a guarantee of compliance.")), nil, nil
 }
 
-func (s *Server) reviewPosture(ctx context.Context, _ *sdk.CallToolRequest, in resourcesArgs) (*sdk.CallToolResult, any, error) {
-	if len(in.Resources) == 0 {
-		return errText("Provide the deployed resources to review, each as {type, name, properties}. " +
-			"Gather them read-only first (for example via the AWS MCP Server)."), nil, nil
-	}
-	normalized := make([]iac.Resource, 0, len(in.Resources))
-	for _, r := range in.Resources {
-		normalized = append(normalized, iac.Resource{Name: r.Name, Type: r.Type, Properties: r.Properties})
-	}
-	findings := iac.ScanCloudFormation(normalized)
-	return text(s.findingsText(ctx, findings,
-		"No potential HIPAA Security Rule issues found in the provided resources. This is not a guarantee of compliance.")), nil, nil
-}
-
 func (s *Server) generateReport(ctx context.Context, _ *sdk.CallToolRequest, in contentArgs) (*sdk.CallToolResult, any, error) {
 	findings, errResult := s.parseIaC(in.Content, "Provide infrastructure-as-code (CloudFormation or Terraform) to report on.")
 	if errResult != nil {
@@ -243,28 +208,6 @@ func (s *Server) generateReport(ctx context.Context, _ *sdk.CallToolRequest, in 
 		return errText("Could not build the report: " + err.Error()), nil, nil
 	}
 	return text(markdown), nil, nil
-}
-
-func (s *Server) reviewArchitecture(ctx context.Context, _ *sdk.CallToolRequest, in componentsArgs) (*sdk.CallToolResult, any, error) {
-	if len(in.Components) == 0 {
-		return errText("Provide the components identified in the architecture, for example " +
-			"[\"Amazon S3 (patient records)\", \"public Application Load Balancer\", \"Amazon RDS\"]."), nil, nil
-	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s\n\nHIPAA Security Rule controls that apply to this architecture (advisory; confirm in your environment):\n", disclaimer)
-	sections := newSectionSet()
-	for _, n := range arch.Review(in.Components) {
-		fmt.Fprintf(&b, "\n[%s] %s", n.Citation, n.Reason)
-		if control, ok := catalog.ByCitation(n.Citation); ok {
-			fmt.Fprintf(&b, "\n  Control: %s (%s)\n  Sources: %s\n",
-				control.Label, control.Designation, catalog.FormatSources(control.Sources))
-			sections.add(control.Section)
-		} else {
-			b.WriteString("\n")
-		}
-	}
-	s.appendGrounding(ctx, &b, sections.order)
-	return text(b.String()), nil, nil
 }
 
 // reviewCode grounds the assistant's code review. With no findings it returns

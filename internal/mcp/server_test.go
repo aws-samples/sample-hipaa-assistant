@@ -147,51 +147,6 @@ func TestReviewCodeGroundsFindings(t *testing.T) {
 	)
 }
 
-func TestReviewArchitectureIsGroundedAndCited(t *testing.T) {
-	cs := session(t, fakeRegulations{section: fixtureSection()})
-	text, _ := callText(t, cs, "review_architecture", map[string]any{
-		"components": []string{"Amazon S3 (patient records)", "public Application Load Balancer", "Amazon RDS"},
-	})
-	wantAll(t, text,
-		disclaimer,
-		"[164.312(a)(2)(iv)]", // data stores -> encryption at rest
-		"Amazon S3",           // anchored to the component
-		"[164.312(b)]",        // audit reminder (no logging component listed)
-		"Verbatim regulation text:",
-	)
-}
-
-func TestReviewArchitectureNeedsComponents(t *testing.T) {
-	cs := session(t, fakeRegulations{section: fixtureSection()})
-	_, isErr := callText(t, cs, "review_architecture", map[string]any{"components": []string{}})
-	if !isErr {
-		t.Error("expected isError=true when no components are provided")
-	}
-}
-
-func TestReviewPostureScansLiveResources(t *testing.T) {
-	cs := session(t, fakeRegulations{section: fixtureSection()})
-	text, _ := callText(t, cs, "review_posture", map[string]any{
-		"resources": []map[string]any{
-			{"type": "AWS::RDS::DBInstance", "name": "prod-db", "properties": map[string]any{"StorageEncrypted": false}},
-		},
-	})
-	wantAll(t, text,
-		disclaimer,
-		"[164.312(a)(2)(iv)] prod-db",
-		"[164.312(b)] (template)",
-		"Verbatim regulation text:",
-	)
-}
-
-func TestReviewPostureNeedsResources(t *testing.T) {
-	cs := session(t, fakeRegulations{section: fixtureSection()})
-	_, isErr := callText(t, cs, "review_posture", map[string]any{"resources": []map[string]any{}})
-	if !isErr {
-		t.Error("expected isError=true when no resources are provided")
-	}
-}
-
 func TestGetRegulationReturnsCitedVerbatimText(t *testing.T) {
 	cs := session(t, fakeRegulations{section: fixtureSection()})
 	text, _ := callText(t, cs, "get_regulation", map[string]any{"section": "164.312"})
@@ -247,7 +202,7 @@ func TestToolsAreRegistered(t *testing.T) {
 	}
 	for _, want := range []string{
 		"find_controls", "get_regulation", "review_infra", "review_code",
-		"review_architecture", "review_posture", "generate_report",
+		"generate_report",
 	} {
 		if !got[want] {
 			t.Errorf("tool %q not registered; got %v", want, got)
