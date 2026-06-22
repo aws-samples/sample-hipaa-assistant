@@ -47,7 +47,7 @@ It prints findings as **JSON** by default; pipe that to `report` for a shareable
 
 ```sh
 hipaa-assistant scan infra/                                            # JSON findings
-hipaa-assistant scan infra/ | hipaa-assistant report --format html --out report.html
+hipaa-assistant scan --out report.html infra/                          # shareable report (.html, .md, or .csv)
 hipaa-assistant scan --format text infra/                             # readable summary
 ```
 
@@ -77,8 +77,8 @@ command calls **Amazon Bedrock**: it needs AWS credentials and access to the Cla
 findings (same shape as `scan`); only findings whose quote is verbatim in the file are reported.
 
 ```sh
-hipaa-assistant review-code src/                                       # --region (default us-east-2)
-hipaa-assistant review-code src/ | hipaa-assistant report --format html --out code-report.html
+hipaa-assistant review-code src/                                       # JSON findings; --region (default us-east-2)
+hipaa-assistant review-code --out code-report.html src/                # shareable report
 ```
 
 For interactive code review without Bedrock, ask your assistant (it uses the `review_code` MCP tool).
@@ -157,13 +157,21 @@ emits findings as JSON.
 
 ## Reports
 
-`report` turns findings JSON (from `scan` or `review-code`) into a shareable **html**, **md**, or **csv**
-document. It reads from stdin, or from one or more JSON files which it merges, so one report can combine
-infrastructure and code findings.
+For a shareable document, add `--out report.html` (or `.md`/`.csv`) to `scan` or `review-code` — the format
+comes from the extension, no pipe needed.
 
 ```sh
-hipaa-assistant scan infra/ | hipaa-assistant report --format html --out report.html
-hipaa-assistant report --format html --out report.html infra.json code.json   # merge multiple sources
+hipaa-assistant scan --out report.html infra/
+hipaa-assistant review-code --out code-report.html src/
+```
+
+To **combine** infrastructure and code findings into one report, save each as JSON and pass both to `report`,
+which merges them (it reads findings JSON from files or stdin):
+
+```sh
+hipaa-assistant scan infra/ > infra.json
+hipaa-assistant review-code src/ > code.json
+hipaa-assistant report --format html --out all.html infra.json code.json
 ```
 
 ## Security

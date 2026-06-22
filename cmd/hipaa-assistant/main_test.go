@@ -215,6 +215,35 @@ func TestRunReportMergesFiles(t *testing.T) {
 	}
 }
 
+// scan --out FILE writes a report whose format comes from the extension, with no
+// pipe. review-code --out shares the same writeReportFile path.
+func TestRunScanWritesReport(t *testing.T) {
+	silenceStdout(t)
+	tmpl := writeTemp(t, "t.json", gappyTemplate)
+	out := filepath.Join(t.TempDir(), "report.html")
+	if code := runScan([]string{"--out", out, tmpl}); code != 0 {
+		t.Fatalf("scan --out exit = %d, want 0", code)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "<!DOCTYPE html>") {
+		t.Errorf("expected an HTML report, got:\n%s", data)
+	}
+	if !strings.Contains(string(data), "164.312") {
+		t.Errorf("expected findings in the report, got:\n%s", data)
+	}
+}
+
+func TestRunScanRejectsUnknownOutExtension(t *testing.T) {
+	silenceStdout(t)
+	tmpl := writeTemp(t, "t.json", gappyTemplate)
+	if code := runScan([]string{"--out", filepath.Join(t.TempDir(), "r.txt"), tmpl}); code != 2 {
+		t.Errorf("unknown --out extension exit = %d, want 2", code)
+	}
+}
+
 func TestBuildVersionNonEmpty(t *testing.T) {
 	if buildVersion() == "" {
 		t.Error("buildVersion() returned empty string")

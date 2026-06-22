@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
@@ -77,9 +78,9 @@ Commands:
 
 Examples:
   hipaa-assistant scan infra/
+  hipaa-assistant scan --out report.html infra/
+  hipaa-assistant review-code --out code-report.html src/
   hipaa-assistant scan --fail-on-findings --format sarif infra/
-  hipaa-assistant scan infra/ | hipaa-assistant report --format html --out report.html
-  hipaa-assistant review-code src/ | hipaa-assistant report --format md
 
 Run 'hipaa-assistant <command> -h' for a command's options.
 
@@ -87,9 +88,9 @@ Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
 
 const (
-	scanUsage       = "hipaa-assistant scan [--format json|text|sarif] [--fail-on-findings] [--verbose] <file|dir>..."
-	reviewCodeUsage = "hipaa-assistant review-code [--model M] [--region R] [--format json|text|sarif] [--verbose] [--fail-on-findings] <file|dir>..."
-	reportUsage     = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (reads JSON from stdin if no files given)"
+	scanUsage       = "hipaa-assistant scan [--format json|text|sarif] [--out report.html|md|csv] [--fail-on-findings] [--verbose] <file|dir>..."
+	reviewCodeUsage = "hipaa-assistant review-code [--model M] [--region R] [--format json|text|sarif] [--out report.html|md|csv] [--verbose] [--fail-on-findings] <file|dir>..."
+	reportUsage     = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (merges JSON from stdin or files)"
 )
 
 func main() {
@@ -153,6 +154,7 @@ func runScan(args []string) int {
 	verbose := flags.Bool("verbose", false,
 		"include the full issue, remediation, and verify link for each finding")
 	format := flags.String("format", "json", "output format: json, text, or sarif")
+	out := flags.String("out", "", "write an html, md, or csv report to this file (format from the extension)")
 	if helpRequested(args) {
 		showHelp(flags, scanUsage)
 		return 0
@@ -172,12 +174,65 @@ func runScan(args []string) int {
 		return 2
 	}
 
-	if !emitResults(results, *format, *verbose) {
+	if *out != "" {
+		if code := writeReportFile(results, *out); code != 0 {
+			return code
+		}
+	} else if !emitResults(results, *format, *verbose) {
 		return 2
 	}
 	if scanHasFindings(results) && *failOnFindings {
 		return 1
 	}
+	return 0
+}
+
+// reportFormatFromExt maps a report file extension to its renderer format.
+func reportFormatFromExt(path string) (string, bool) {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".html", ".htm":
+		return "html", true
+	case ".md", ".markdown":
+		return "md", true
+	case ".csv":
+		return "csv", true
+	}
+	return "", false
+}
+
+// renderReport renders findings as a shareable document in the given format.
+// Shared by the --out path of scan/review-code and the report command.
+func renderReport(items []report.Item, format string) (string, error) {
+	switch format {
+	case "html":
+		return report.HTML(items)
+	case "md", "markdown":
+		return report.Markdown(items)
+	case "csv":
+		return report.CSV(items)
+	}
+	return "", fmt.Errorf("unknown report format %q (use html, md, or csv)", format)
+}
+
+// writeReportFile renders results into the report document implied by outPath's
+// extension and writes it, returning a process exit code. Shared by scan and
+// review-code so --out behaves identically for both.
+func writeReportFile(results []scan.Result, outPath string) int {
+	format, ok := reportFormatFromExt(outPath)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "hipaa-assistant: unsupported --out extension %q; use .html, .md, or .csv\n", filepath.Ext(outPath))
+		return 2
+	}
+	doc, err := renderReport(report.ItemsFrom(results), format)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+	if err := os.WriteFile(outPath, []byte(doc), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+	fmt.Fprintln(os.Stderr, "wrote", outPath)
 	return 0
 }
 
@@ -251,7 +306,7 @@ func printScanText(results []scan.Result, verbose bool) bool {
 		fmt.Printf("\n%d potential issue(s) across %d file(s).\n", resourceCount, len(files))
 	}
 	if !verbose {
-		fmt.Println("Re-run with --verbose for full remediation and citation links, or pipe the default JSON to `hipaa-assistant report` for a shareable document.")
+		fmt.Println("Re-run with --verbose for full remediation and citation links, or with --out report.html for a shareable document.")
 	}
 
 	for _, g := range files {
@@ -310,6 +365,7 @@ func runReviewCode(args []string) int {
 	model := flags.String("model", code.DefaultModelID, "Bedrock model or inference profile ID")
 	region := flags.String("region", code.DefaultRegion, "AWS Region for Bedrock")
 	format := flags.String("format", "json", "output format: json, text, or sarif")
+	out := flags.String("out", "", "write an html, md, or csv report to this file (format from the extension)")
 	verbose := flags.Bool("verbose", false, "include the full issue, remediation, and verify link for each finding")
 	failOnFindings := flags.Bool("fail-on-findings", false, "exit non-zero (1) when findings are present; for CI gates")
 	if helpRequested(args) {
@@ -342,7 +398,11 @@ func runReviewCode(args []string) int {
 	}
 
 	results := reviewResults(findings)
-	if !emitResults(results, *format, *verbose) {
+	if *out != "" {
+		if code := writeReportFile(results, *out); code != 0 {
+			return code
+		}
+	} else if !emitResults(results, *format, *verbose) {
 		return 2
 	}
 	if len(findings) > 0 && *failOnFindings {
@@ -428,19 +488,7 @@ func runReport(args []string) int {
 	}
 	items := report.ItemsFrom(results)
 
-	var output string
-	var err error
-	switch *format {
-	case "html":
-		output, err = report.HTML(items)
-	case "md", "markdown":
-		output, err = report.Markdown(items)
-	case "csv":
-		output, err = report.CSV(items)
-	default:
-		fmt.Fprintln(os.Stderr, "hipaa-assistant: unknown --format", *format, "(use html, md, or csv)")
-		return 2
-	}
+	output, err := renderReport(items, *format)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2

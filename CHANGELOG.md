@@ -10,13 +10,14 @@ which are the things a new version delivers.
 ## [Unreleased]
 
 ### Changed
-- `scan` and `review-code` now output **JSON by default** (previously text). Use `--format text` for the
-  human-readable summary and `--format sarif` for CI.
-- `report` no longer scans; it renders findings **JSON** (from `scan` or `review-code`) into html/md/csv,
-  reading from stdin or from one or more JSON files which it **merges**. So `report infra/` becomes
-  `scan infra/ | hipaa-assistant report`, and one report can combine infrastructure and code findings.
-  Added `scan.ParseJSON` (the inverse of the JSON output) as the shared contract between the analyses and the
-  renderer.
+- `scan` and `review-code` now output **JSON by default** (previously text); `--format text` gives the
+  human-readable summary and `--format sarif` is for CI.
+- `scan` and `review-code` take **`--out FILE`** to write a shareable report directly, with the format taken
+  from the file extension (`.html`, `.md`, `.csv`) — no pipe needed. So `report infra/` becomes
+  `scan --out report.html infra/`.
+- `report` no longer scans; it renders findings **JSON** (from `scan` or `review-code`) into html/md/csv and
+  **merges** multiple JSON inputs (stdin or files), so one report can combine infrastructure and code
+  findings. Added `scan.ParseJSON` (the inverse of the JSON output) as the shared contract.
 
 ### Added
 - CLI ergonomics: `hipaa-assistant`, `help`, `-h`, and `--help` now print a command overview with examples to
