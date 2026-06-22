@@ -20,6 +20,8 @@ infra/db.yaml
 ...
 ```
 
+*Prefer chat to the terminal? You can ask your AI assistant instead; see [Use it](#use-it).*
+
 > [!IMPORTANT]
 > Cited guidance, not legal advice. It:
 > - does not guarantee HIPAA compliance
@@ -27,6 +29,13 @@ infra/db.yaml
 > - cannot know which resources hold ePHI
 >
 > Confirm compliance with qualified counsel and your security and privacy officers.
+
+## Requirements
+
+- `review-infra` and `report`: nothing (offline, no AWS account)
+- installing from source: Go 1.26+ (or download a prebuilt binary)
+- `review-code`: AWS credentials and Amazon Bedrock access to Claude Sonnet
+- assistant integration: an MCP client (Kiro or Claude)
 
 ## Install
 
@@ -198,3 +207,6 @@ See [CONTRIBUTING](CONTRIBUTING.md).
 ## License
 
 Licensed under the MIT-0 License. See [LICENSE](LICENSE).
+
+Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
+SPDX-License-Identifier: MIT-0
