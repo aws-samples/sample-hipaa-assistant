@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -262,5 +263,29 @@ func TestBuildVersionPrefersLdflags(t *testing.T) {
 	version = "v1.2.3"
 	if got := buildVersion(); got != "v1.2.3" {
 		t.Errorf("buildVersion() = %q, want v1.2.3", got)
+	}
+}
+
+// parseFlags must accept flags before, after, or interspersed with the path so
+// "review-infra <path> --out report.html" works as well as flags-first.
+func TestParseFlagsInterspersed(t *testing.T) {
+	for _, args := range [][]string{
+		{"--out", "r.html", "infra/"},           // flags first
+		{"infra/", "--out", "r.html"},           // path first
+		{"infra/", "--json", "--out", "r.html"}, // interspersed
+	} {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		out := fs.String("out", "", "")
+		_ = fs.Bool("json", false, "")
+		pos, err := parseFlags(fs, args)
+		if err != nil {
+			t.Fatalf("args %v: %v", args, err)
+		}
+		if len(pos) != 1 || pos[0] != "infra/" {
+			t.Errorf("args %v: positionals = %v, want [infra/]", args, pos)
+		}
+		if *out != "r.html" {
+			t.Errorf("args %v: --out = %q, want r.html", args, *out)
+		}
 	}
 }

@@ -12,24 +12,27 @@ which are the things a new version delivers.
 ### Changed
 - Renamed the `scan` command to **`review-infra`**, parallel with `review-code`.
 - `review-infra` and `review-code` print a **readable, action-first summary by default** (the resource and the
-  gap, the remediation, then the control citation with a link to the verbatim eCFR paragraph). Use **`--json`**
+  gap, the recommendation, then the control citation with a link to the verbatim eCFR paragraph). Use **`--json`**
   for machine-readable findings, or **`--out report.html`** (`.md`/`.csv`) for a shareable document; the format
   comes from the extension. Output precedence: `--out` > `--json` > human. The regulation is never paraphrased
   in the output: each finding carries its citation and a verify link to the verbatim eCFR.
+- Findings are labeled **`Recommendation`** rather than `Remediation` (advisory framing; the tool is not a
+  compliance determination). The machine JSON key stays `remediation`.
+- Flags may appear **before or after the path** on `review-infra`, `review-code`, and `report` (for example
+  `review-infra <path> --out report.html`), not only before it.
 - **Zero-config:** the path is optional for `review-infra`/`review-code`; with none they review the current
   directory, so `hipaa-assistant review-infra` just works.
 - `report` no longer scans; it renders findings **JSON** into html/md/csv (format from the `--out` extension)
   and **merges** one or more concatenated JSON arrays, so piping both commands (with `--json`) produces one
-  combined report: `{ review-infra --json infra/; review-code --json src/; } | report --out report.html`. Added
+  combined report: `{ review-infra infra/ --json; review-code src/ --json; } | report --out report.html`. Added
   `scan.ParseJSON` (the inverse of the JSON output, accepting multiple arrays) as the shared contract.
 
 ### Added
 - **`install-mcp`** command: `hipaa-assistant install-mcp [--kiro|--claude]` writes the MCP client config
   pointing at this binary's resolved absolute path (merging into any existing `mcpServers`), so wiring the
   assistant is one command. With no flag it prints the snippet.
-- **Frictionless install:** a Docker-based **GitHub Action** (`action.yml`, builds from the repo `Dockerfile`)
-  to gate CI with no local install, and a multi-stage distroless `Dockerfile` for a no-Go local path. Prebuilt
-  release binaries continue to come from GoReleaser + the release workflow.
+- **Release + CI:** prebuilt cross-platform binaries via GoReleaser and the release workflow (built on version
+  tags), plus a CI workflow (build, vet, gofmt, test) on every push and pull request.
 - CLI ergonomics: `hipaa-assistant`, `help`, `-h`, and `--help` now print a command overview with examples to
   stdout and exit 0 (no longer treated as an error); each subcommand's `-h`/`--help` prints its usage line and
   options to stdout and exits 0; an unknown command prints a short error to stderr and points at `--help`.
@@ -42,17 +45,17 @@ which are the things a new version delivers.
   model. The MCP `review_code` tool (assistant-driven) is unchanged.
 
 ### Changed
-- The report's three formats (HTML, Markdown, CSV) now present the **same columns** — Citation, Control,
-  Resource, Issue, Remediation — so switching between the rendered report and the CSV download is not
+- The report's three formats (HTML, Markdown, CSV) now present the **same columns** (Citation, Control,
+  Resource, Issue, Recommendation), so switching between the rendered report and the CSV download is not
   confusing. Control combines the label and designation (for example "Encryption and decryption
   (Addressable)") rather than the CSV's former separate Control/Designation columns. HTML renders as a table;
   Markdown as a table; the citation links to the eCFR paragraph in HTML and Markdown.
 - The report (`report` and `generate_report`) is now a clean findings table. It previously grouped
   findings under per-control headings, listed each control's NIST/AWS source names, and appended a verbatim
-  dump of every cited CFR section — which read as a confusing wall. Each finding now shows its citation,
-  source, remediation, and a link to the exact eCFR paragraph; the report runs fully offline (no eCFR fetch).
+  dump of every cited CFR section, which read as a confusing wall. Each finding now shows its citation,
+  source, recommendation, and a link to the exact eCFR paragraph; the report runs fully offline (no eCFR fetch).
 - Internal consistency (no duplicated definitions that can drift): a single `catalog.Disclaimer` is used by
-  every surface — it was defined three times with divergent wording — and a single `report.ItemsFrom` builds
+  every surface (it was defined three times with divergent wording), and a single `report.ItemsFrom` builds
   report items for both the CLI and the MCP server (the mapping had been duplicated).
 - `scan` text output is summary-first and scannable: a one-line summary, resource findings grouped by file
   as a single compact line each, and account-level findings (for example the audit-controls check) collapsed

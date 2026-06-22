@@ -78,9 +78,9 @@ Commands:
 
 Examples:
   hipaa-assistant review-infra                 review CloudFormation/Terraform in the current directory
-  hipaa-assistant review-infra --out report.html <path>
-  hipaa-assistant review-code --out code-report.html <path>
-  hipaa-assistant review-infra --fail-on-findings <path>
+  hipaa-assistant review-infra <path> --out report.html
+  hipaa-assistant review-code <path> --out code-report.html
+  hipaa-assistant review-infra <path> --fail-on-findings
 
 Run 'hipaa-assistant <command> -h' for a command's options.
 
@@ -152,6 +152,25 @@ func showHelp(fs *flag.FlagSet, usageLine string) {
 // runReviewInfra reviews the given CloudFormation/Terraform files or directories
 // and returns a process exit code: 0 = no issues (or advisory mode), 1 = issues
 // found with --fail-on-findings, 2 = usage or operational error.
+// parseFlags parses fs but, unlike flag.FlagSet.Parse, allows flags to appear
+// before, after, or interspersed with positional arguments, returning the
+// positionals in order. Go's flag package stops at the first positional, so
+// "review-infra <path> --out x" would otherwise treat --out as a positional.
+func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
+	var positionals []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			return positionals, nil
+		}
+		positionals = append(positionals, rest[0])
+		args = rest[1:]
+	}
+}
+
 func runReviewInfra(args []string) int {
 	flags := flag.NewFlagSet("review-infra", flag.ContinueOnError)
 	failOnFindings := flags.Bool("fail-on-findings", false,
@@ -162,10 +181,10 @@ func runReviewInfra(args []string) int {
 		showHelp(flags, reviewInfraUsage)
 		return 0
 	}
-	if err := flags.Parse(args); err != nil {
+	paths, err := parseFlags(flags, args)
+	if err != nil {
 		return 2
 	}
-	paths := flags.Args()
 	if len(paths) == 0 {
 		paths = []string{"."} // zero-config: review the current directory
 	}
@@ -355,10 +374,10 @@ func runReviewCode(args []string) int {
 		showHelp(flags, reviewCodeUsage)
 		return 0
 	}
-	if err := flags.Parse(args); err != nil {
+	paths, err := parseFlags(flags, args)
+	if err != nil {
 		return 2
 	}
-	paths := flags.Args()
 	if len(paths) == 0 {
 		paths = []string{"."} // zero-config: review source under the current directory
 	}
@@ -535,11 +554,12 @@ func runReport(args []string) int {
 		showHelp(flags, reportUsage)
 		return 0
 	}
-	if err := flags.Parse(args); err != nil {
+	paths, err := parseFlags(flags, args)
+	if err != nil {
 		return 2
 	}
 
-	results, ok := readFindings(flags.Args())
+	results, ok := readFindings(paths)
 	if !ok {
 		return 2
 	}

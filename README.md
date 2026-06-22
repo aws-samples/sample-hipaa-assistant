@@ -8,21 +8,14 @@ account to start, and ships no model.
 
 ```text
 $ hipaa-assistant review-infra
-Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
-
-2 potential issue(s) to review. Advisory and cited to the eCFR; this is not a compliance determination.
+2 potential issue(s) to review (advisory; cited to the eCFR, not a compliance determination).
 
 infra/db.yaml
-  PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
-    Recommendation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). ...
-    HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
-
-Account-level
-  No AWS::CloudTrail::Trail is defined; audit controls require recording and examining activity on systems that contain ePHI. ... Confirm one exists.
-    Recommendation: Configure an audit trail (AWS::CloudTrail::Trail, multi-region, with log-file validation) ...
-    HIPAA Security Rule 164.312(b) (Audit controls). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)
-
-Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
+  PatientData (AWS::S3::Bucket): no BucketEncryption; encrypt ePHI at rest.
+    Recommendation: add a BucketEncryption property (SSE-KMS or SSE-S3).
+    HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption).
+    Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
+...
 ```
 
 It never invents requirements or paraphrases the law: every finding cites a control and links to the exact
@@ -48,13 +41,6 @@ go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@lat
 git clone https://github.com/aws-samples/sample-hipaa-assistant.git
 cd sample-hipaa-assistant
 go install ./cmd/hipaa-assistant   # re-run after pulling to update
-```
-
-**With Docker** (no Go toolchain needed):
-
-```sh
-docker build -t hipaa-assistant "https://github.com/aws-samples/sample-hipaa-assistant.git"
-docker run --rm -v "$PWD:/src" -w /src hipaa-assistant review-infra
 ```
 
 If this repository publishes release binaries, prebuilt downloads for macOS, Linux, and Windows are on the
@@ -88,50 +74,24 @@ or Terraform (the current directory by default):
 ```sh
 hipaa-assistant review-infra                            # the current directory
 hipaa-assistant review-infra <path>                     # a file or directory
-hipaa-assistant review-infra --out report.html <path>   # a shareable report (.html, .md, or .csv)
+hipaa-assistant review-infra <path> --out report.html   # a shareable report (.html, .md, or .csv)
 ```
 
 > AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`.
 
 ## Advanced usage
 
-### Gate a pull request or CI build
+### Gate a CI build
 
-Install the tool in a CI step and gate the job with `--fail-on-findings` (exit `1` when issues are present,
-`0` when clean, `2` on a usage or operational error). This works on any runner with Go:
-
-```yaml
-# .github/workflows/hipaa.yml
-name: HIPAA review
-on: [pull_request]
-jobs:
-  review-infra:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26"
-      - run: go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
-      - run: hipaa-assistant review-infra --fail-on-findings infra/
-```
-
-The same check gates any shell or other CI system:
+`review-infra` exits `1` when potential issues are present, `0` when clean, and `2` on a usage or operational
+error, so it gates a pipeline with no extra wiring:
 
 ```sh
-hipaa-assistant review-infra --fail-on-findings <path>
+hipaa-assistant review-infra <path> --fail-on-findings
 ```
 
-If this repository publishes a GitHub Action (Actions enabled and a tagged release), you can reference it
-directly instead of installing:
-
-```yaml
-      - uses: aws-samples/sample-hipaa-assistant@v1
-        with:
-          path: infra/
-```
-
-Add `--json` to either review command for machine-readable findings to pipe into other tooling.
+Install it in CI the way you install any Go tool (for example a `go install …@latest` step), then run the
+command above. Add `--json` for machine-readable findings to pipe into other tooling.
 
 ### Review application code (Amazon Bedrock)
 
@@ -143,7 +103,7 @@ quote is verbatim in the file are reported.
 
 ```sh
 hipaa-assistant review-code <path>                          # --region (default us-east-2)
-hipaa-assistant review-code --out code-report.html <path>   # a shareable report
+hipaa-assistant review-code <path> --out code-report.html   # a shareable report
 ```
 
 If you would rather not set up Bedrock, ask your assistant to review the code instead (the `review_code` MCP
@@ -154,7 +114,7 @@ tool; no extra AWS setup).
 Run both with `--json` and pipe them to `report`, which merges the findings (no intermediate files):
 
 ```sh
-{ hipaa-assistant review-infra --json <path>; hipaa-assistant review-code --json <path>; } | hipaa-assistant report --out report.html
+{ hipaa-assistant review-infra <path> --json; hipaa-assistant review-code <path> --json; } | hipaa-assistant report --out report.html
 ```
 
 ### MCP tools
