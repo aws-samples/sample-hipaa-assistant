@@ -379,7 +379,19 @@ func runReport(args []string) int {
 	}
 	items := report.ItemsFrom(results)
 
-	output, err := renderReport(items, *format)
+	// --out picks the format from its extension (consistent with review-infra
+	// and review-code); --format selects the stdout format when there is no --out.
+	outFormat := *format
+	if *outPath != "" {
+		f, ok := reportFormatFromExt(*outPath)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "hipaa-assistant: unsupported --out extension %q; use .html, .md, or .csv\n", filepath.Ext(*outPath))
+			return 2
+		}
+		outFormat = f
+	}
+
+	output, err := renderReport(items, outFormat)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2

@@ -147,13 +147,11 @@ hipaa-assistant review-infra --out report.html infra/
 hipaa-assistant review-code --out code-report.html src/
 ```
 
-To **combine** infrastructure and code findings into one report, save each as JSON and pass both to `report`,
-which merges them (it reads findings JSON from files or stdin):
+To **combine** infrastructure and code findings into one report, run both and pipe them to `report`, which
+merges the JSON (no intermediate files):
 
 ```sh
-hipaa-assistant review-infra infra/ > infra.json
-hipaa-assistant review-code src/ > code.json
-hipaa-assistant report --format html --out all.html infra.json code.json
+{ hipaa-assistant review-infra infra/; hipaa-assistant review-code src/; } | hipaa-assistant report --out report.html
 ```
 
 ## Security

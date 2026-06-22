@@ -14,9 +14,10 @@ which are the things a new version delivers.
 - `review-infra` and `review-code` output **only JSON** to stdout (removed the text and SARIF formats and the
   `--format`/`--verbose` flags). Add **`--out report.html`** (or `.md`/`.csv`) to write a shareable report
   directly, with the format taken from the file extension.
-- `report` no longer scans; it renders findings **JSON** (from `review-infra` or `review-code`) into
-  html/md/csv and **merges** multiple JSON inputs (stdin or files), so one report can combine infrastructure
-  and code findings. Added `scan.ParseJSON` (the inverse of the JSON output) as the shared contract.
+- `report` no longer scans; it renders findings **JSON** into html/md/csv (format from the `--out` extension)
+  and **merges** one or more concatenated JSON arrays, so piping both commands produces one combined report:
+  `{ review-infra infra/; review-code src/; } | report --out report.html`. Added `scan.ParseJSON` (the inverse
+  of the JSON output, accepting multiple arrays) as the shared contract.
 
 ### Added
 - CLI ergonomics: `hipaa-assistant`, `help`, `-h`, and `--help` now print a command overview with examples to

@@ -63,6 +63,26 @@ func TestWalkDoesNotSkipNamedRoot(t *testing.T) {
 
 // ParseJSON is the inverse of JSON: JSON -> ParseJSON -> JSON round-trips
 // identically, covering both resource and account-level findings.
+// ParseJSON accepts more than one concatenated JSON array, so piping both
+// review-infra and review-code into report merges their findings.
+func TestParseJSONMergesConcatenatedArrays(t *testing.T) {
+	infra := `[{"file":"infra.yaml","citation":"164.312(b)","resource":"(template)","issue":"no trail","remediation":"x","verify":""}]`
+	code := `[{"file":"app.py","citation":"164.312(e)(1)","resource":"line 5: verify=False","issue":"tls off","remediation":"y","verify":""}]`
+	results, err := ParseJSON([]byte(infra + "\n" + code + "\n"))
+	if err != nil {
+		t.Fatalf("ParseJSON: %v", err)
+	}
+	total := 0
+	files := map[string]bool{}
+	for _, r := range results {
+		total += len(r.Findings)
+		files[r.Path] = true
+	}
+	if total != 2 || !files["infra.yaml"] || !files["app.py"] {
+		t.Fatalf("expected merged findings from both arrays, got %+v", results)
+	}
+}
+
 func TestParseJSONRoundTrips(t *testing.T) {
 	dir := t.TempDir()
 	gappy := write(t, dir, "t.json", cfnGaps)

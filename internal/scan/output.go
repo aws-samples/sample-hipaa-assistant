@@ -1,7 +1,10 @@
 package scan
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/cfr"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
@@ -43,16 +46,30 @@ func JSON(results []Result) (string, error) {
 }
 
 // ParseJSON reconstructs scan results from the JSON produced by JSON. It is the
-// inverse of JSON, so the output of `scan --format json` (or `review-code`) can
-// be fed to the report renderer. Findings are grouped by file in first-seen
-// order; account-level findings round-trip back under the AccountScope path.
-// (The Verify link is not stored on a Result; JSON recomputes it from the
-// citation, so a JSON->ParseJSON->JSON round-trip is stable.)
+// inverse of JSON, so the output of `review-infra` or `review-code` can be fed
+// to the report renderer. It accepts one OR MORE concatenated JSON arrays, so
+// piping both commands into report works:
+//
+//	{ hipaa-assistant review-infra infra/; hipaa-assistant review-code src/; } | hipaa-assistant report
+//
+// Findings are grouped by file in first-seen order; account-level findings
+// round-trip back under the AccountScope path. The Verify link is recomputed
+// from the citation, so a JSON->ParseJSON->JSON round-trip is stable.
 func ParseJSON(data []byte) ([]Result, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
 	var findings []jsonFinding
-	if err := json.Unmarshal(data, &findings); err != nil {
-		return nil, err
+	for {
+		var batch []jsonFinding
+		err := dec.Decode(&batch)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, batch...)
 	}
+
 	var order []string
 	byPath := map[string][]iac.Finding{}
 	for _, f := range findings {
