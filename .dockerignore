@@ -1,0 +1,7 @@
+.git
+dist/
+hipaa-assistant
+*.html
+*.md
+docs/
+.kiro/

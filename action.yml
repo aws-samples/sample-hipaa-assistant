@@ -1,0 +1,29 @@
+# GitHub Action: review CloudFormation/Terraform for potential HIPAA Security
+# Rule issues, cited to the eCFR. Builds from the repo Dockerfile, so it works
+# without any published image or release.
+#
+# Usage in a workflow:
+#   - uses: aws-samples/sample-hipaa-assistant@v1
+#     with:
+#       path: infra/        # optional; defaults to the repository root
+#
+# It fails the job when potential issues are found. To report without failing,
+# set `continue-on-error: true` on the step.
+name: "HIPAA Assistant"
+description: "Review CloudFormation/Terraform for potential HIPAA Security Rule issues, cited to the eCFR."
+author: "aws-samples"
+branding:
+  icon: "shield"
+  color: "blue"
+inputs:
+  path:
+    description: "File or directory to review (default: repository root)."
+    required: false
+    default: "."
+runs:
+  using: "docker"
+  image: "Dockerfile"
+  args:
+    - "review-infra"
+    - "--fail-on-findings"
+    - "${{ inputs.path }}"
