@@ -1,10 +1,12 @@
 # HIPAA Assistant
 
 **Find the handful of things in your AWS setup that would fail a HIPAA Security Rule review, before a
-customer, auditor, or BAA asks.** Point it at your CloudFormation/Terraform (or your application code) and it
-lists the gaps in plain terms, each tied to the **verbatim** Code of Federal Regulations text it comes from.
-It runs in your terminal or inside your AI assistant (Kiro, or another MCP client such as Claude), needs no
-account to start, and ships no model.
+customer, auditor, or BAA asks.** Point it at your CloudFormation/Terraform or your application code, and it
+lists the gaps in plain terms, each tied to the **verbatim** Code of Federal Regulations text it comes from:
+
+- runs in your terminal or inside your AI assistant (Kiro, or another MCP client such as Claude)
+- needs no AWS account to start, and ships no model
+- never invents requirements or paraphrases the law: every finding cites a control and links to the exact eCFR paragraph, which you read verbatim
 
 ```text
 $ hipaa-assistant review-infra
@@ -18,13 +20,13 @@ infra/db.yaml
 ...
 ```
 
-It never invents requirements or paraphrases the law: every finding cites a control and links to the exact
-eCFR paragraph, which you read verbatim.
-
 > [!IMPORTANT]
-> Cited guidance, not legal advice. It does not guarantee HIPAA compliance, never reports a resource as
-> "compliant," and cannot know which resources hold ePHI. Confirm compliance with qualified counsel and your
-> security and privacy officers.
+> Cited guidance, not legal advice. It:
+> - does not guarantee HIPAA compliance
+> - never reports a resource as "compliant"
+> - cannot know which resources hold ePHI
+>
+> Confirm compliance with qualified counsel and your security and privacy officers.
 
 ## Install
 
@@ -103,10 +105,14 @@ command above. Add `--json` for machine-readable findings to pipe into other too
 ### Review application code (Amazon Bedrock)
 
 `review-infra` checks infrastructure; `review-code` checks application source for the cited code concerns
-(disabled TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). Reviewing code needs an LLM,
-so this command calls **Amazon Bedrock**: it needs AWS credentials and access to the Claude Sonnet model
-(`us.anthropic.claude-sonnet-4-6`) enabled in your account (it still ships no model). Only findings whose
-quote is verbatim in the file are reported.
+(disabled TLS verification, weak cryptography, hardcoded secrets, ePHI in logs).
+
+Reviewing code needs an LLM, so this command calls **Amazon Bedrock**. It requires:
+
+- AWS credentials
+- access to the Claude Sonnet model (`us.anthropic.claude-sonnet-4-6`) enabled in your account
+
+The tool still ships no model, and only findings whose quote is verbatim in the file are reported.
 
 ```sh
 hipaa-assistant review-code <path>                          # --region (default us-east-2)
@@ -146,13 +152,39 @@ See [Install](#install) (the "From a clone" option).
 
 ## How it works
 
-It maps each control in the HIPAA Security Rule (45 CFR Part 164, Subpart C) to the AWS configuration that
-implements it, flags the gaps it can see in your templates or code, and grounds every finding in the verbatim
-eCFR text (fetched live on first use, then cached). It does not interpret the regulation or determine
-compliance. Pair it with the [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
+Two surfaces, one cited core:
+
+- the **CLI** (`review-infra`, `review-code`, `report`) runs in your terminal or CI
+- your **AI assistant** calls the same logic through the MCP tools
+
+The core (Go) does the same thing for both:
+
+- maps each control in the HIPAA Security Rule (45 CFR Part 164, Subpart C) to the AWS configuration that implements it
+- flags the gaps it can see in your templates or code
+- grounds every finding in the verbatim eCFR text (fetched live on first use, then cached)
+
+It does not interpret the regulation or determine compliance. Pair it with the
+[AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
 and AWS Security Hub for continuous coverage of deployed resources.
 
-![HIPAA Assistant architecture](docs/architecture.svg)
+```text
+  Terminal (CLI)                 AI assistant (Kiro, Claude, ...)
+  review-infra                   MCP tools: review_infra,
+  review-code                    review_code, get_regulation,
+  report                         find_controls, ...
+        \                                /
+         \______________________________/
+                       |
+                       v
+        +-------------------------------------+
+        |   hipaa-assistant cited core (Go)   |
+        |   HIPAA control catalog             |
+        |   IaC + application-code analysis   |
+        +-------------------------------------+
+                       |
+                       v
+        verbatim eCFR text  (fetched live, then cached)
+```
 
 ## Security
 
