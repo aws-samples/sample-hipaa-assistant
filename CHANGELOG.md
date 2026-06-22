@@ -109,7 +109,7 @@ which are the things a new version delivers.
   plan in 164.308(a)(7)(ii)(A), with AWS service mappings and cited, current sources (NIST SP 800-66 Rev. 2,
   AWS HIPAA Compliance, AWS HIPAA Eligible Services).
 - Deterministic lexical retriever behind a `Retriever` interface (a seam for a future semantic layer).
-- MCP server (stdio, JSON-RPC 2.0) exposing seven tools: `find_controls`, `get_regulation`, `scan_iac`,
+- MCP server (stdio, JSON-RPC 2.0) exposing seven tools: `find_controls`, `get_regulation`, `review_infra`,
   `review_code`, `review_architecture`, `review_posture`, and `generate_report`. Every tool result carries
   the disclaimer plus the verbatim, cited regulation text.
 - `review_posture`: reviews already-deployed resources without ever handling credentials (the assistant

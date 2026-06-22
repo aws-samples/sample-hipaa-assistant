@@ -82,7 +82,7 @@ func wantAll(t *testing.T, text string, wants ...string) {
 
 func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
 	cs := session(t, fakeRegulations{section: fixtureSection()})
-	text, _ := callText(t, cs, "scan_iac", map[string]any{
+	text, _ := callText(t, cs, "review_infra", map[string]any{
 		"content": `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{}}}}`,
 	})
 	wantAll(t, text,
@@ -99,7 +99,7 @@ func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
 
 func TestScanIaCCleanTemplateReportsNoGaps(t *testing.T) {
 	cs := session(t, fakeRegulations{section: fixtureSection()})
-	text, _ := callText(t, cs, "scan_iac", map[string]any{
+	text, _ := callText(t, cs, "review_infra", map[string]any{
 		"content": `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{}}}}`,
 	})
 	if !strings.Contains(text, "No potential") {
@@ -109,7 +109,7 @@ func TestScanIaCCleanTemplateReportsNoGaps(t *testing.T) {
 
 func TestScanIaCBadInputIsError(t *testing.T) {
 	cs := session(t, fakeRegulations{section: fixtureSection()})
-	_, isErr := callText(t, cs, "scan_iac", map[string]any{"content": "not json"})
+	_, isErr := callText(t, cs, "review_infra", map[string]any{"content": "not json"})
 	if !isErr {
 		t.Error("expected isError=true for unparseable input")
 	}
@@ -246,7 +246,7 @@ func TestToolsAreRegistered(t *testing.T) {
 		got[tool.Name] = true
 	}
 	for _, want := range []string{
-		"find_controls", "get_regulation", "scan_iac", "review_code",
+		"find_controls", "get_regulation", "review_infra", "review_code",
 		"review_architecture", "review_posture", "generate_report",
 	} {
 		if !got[want] {

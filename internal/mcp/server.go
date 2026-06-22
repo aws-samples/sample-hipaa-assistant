@@ -99,8 +99,8 @@ func (s *Server) MCPServer() *sdk.Server {
 	sdk.AddTool(srv, &sdk.Tool{Name: "get_regulation",
 		Description: "Get the current, verbatim text of a HIPAA Security Rule CFR section (for example 164.312) with its citation, published version date, and source URL. Use this to quote or confirm what a section actually says instead of recalling it; the text is fetched live from eCFR."},
 		s.getRegulation)
-	sdk.AddTool(srv, &sdk.Tool{Name: "scan_iac",
-		Description: "Scan CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Use this for any question about whether infrastructure-as-code is HIPAA-compliant or what its gaps are. Returns advisory, cited findings with concrete remediation and the verbatim regulation. Not a guarantee of compliance."},
+	sdk.AddTool(srv, &sdk.Tool{Name: "review_infra",
+		Description: "Review CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Use this for any question about whether infrastructure-as-code is HIPAA-compliant or what its gaps are. Returns advisory, cited findings with concrete remediation and the verbatim regulation. Not a guarantee of compliance."},
 		s.scanIaC)
 	sdk.AddTool(srv, &sdk.Tool{Name: "review_code",
 		Description: "Review application source for HIPAA Security Rule issues. Use this before answering any question about whether code is HIPAA-compliant or what to check in code that may handle ePHI. Call with no arguments to get the cited concerns to check (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs); you perform the analysis, then call again with findings (each tagged with a control citation) to return them as structured, cited findings with verbatim CFR. Advisory; apply judgment about whether a code path actually handles ePHI; not a guarantee of compliance."},

@@ -114,7 +114,7 @@ it handles patient data?"* Every answer carries the citation, version date, and 
 |---|---|
 | `find_controls` | Find the Security Rule controls relevant to a question or AWS topic. |
 | `get_regulation` | Return verbatim CFR text with citation, version date, and source URL. |
-| `scan_iac` | Scan CloudFormation (JSON/YAML) or Terraform for potential issues. |
+| `review_infra` | Review CloudFormation (JSON/YAML) or Terraform for potential issues. |
 | `review_code` | Return the cited HIPAA concerns to check when reviewing application code; the assistant does the analysis. |
 | `review_architecture` | Map diagram components to the controls that apply and what to verify. |
 | `review_posture` | Review already-deployed resources, gathered read-only (no credentials handled). |
