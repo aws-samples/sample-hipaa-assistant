@@ -1,0 +1,26 @@
+# Build, vet, format-check, and test on every push to main and every pull
+# request. Release binaries are built separately by release.yml, only when a
+# vX.Y.Z tag is pushed (not on every commit).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+      - run: go build ./...
+      - run: go vet ./...
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - run: go test ./...

@@ -35,26 +35,46 @@ eCFR paragraph, which you read verbatim.
 
 ## Install
 
-Pick whichever fits; all give the same `hipaa-assistant` command.
+**Prebuilt binary (easiest, no toolchain).** Download for macOS, Linux, or Windows from the
+[Releases](https://github.com/aws-samples/sample-hipaa-assistant/releases) page, unpack it, and put
+`hipaa-assistant` on your `PATH`.
+
+Or use a toolchain you already have:
 
 ```sh
-# Go 1.26+ (installs to $(go env GOPATH)/bin)
+# Go 1.26+ (installs to $(go env GOPATH)/bin; add it to your PATH if needed)
 go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
 
-# Docker (no Go toolchain needed)
+# Docker
 docker build -t hipaa-assistant "https://github.com/aws-samples/sample-hipaa-assistant.git"
 docker run --rm -v "$PWD:/src" -w /src hipaa-assistant review-infra
 ```
 
-Prebuilt binaries for macOS, Linux, and Windows are on the
-[Releases](https://github.com/aws-samples/sample-hipaa-assistant/releases) page. If `go install` put the
-binary somewhere off your `PATH`, add `$(go env GOPATH)/bin` to it. To build from a local clone, see
-[Build from source](#build-from-source).
+To build from a local clone, see [Build from source](#build-from-source).
 
 ## Use it
 
-**Review your infrastructure** (CloudFormation or Terraform; the current directory by default, no AWS
-credentials needed):
+There are two ways in. Most people start with the assistant; reach for the terminal when you want to repeat
+or automate the check.
+
+### Ask your AI assistant (easiest)
+
+Wire the tools into Kiro or Claude with one command, then reload your assistant:
+
+```sh
+hipaa-assistant install-mcp --kiro      # or --claude
+```
+
+Now ask in plain language, for example: *"What does HIPAA require for encrypting patient data at rest on
+AWS?"*, *"Review this CloudFormation for HIPAA gaps,"* or *"What should I check in this code before it handles
+patient data?"* The assistant does the reasoning; the tools supply the grounding, so every answer carries the
+citation, version date, and a link to the verbatim eCFR. This is also the no-setup way to review application
+code (no AWS credentials or Amazon Bedrock needed).
+
+### Run it in your terminal or CI
+
+For a deterministic, offline, cited scan you can repeat and gate a build on, point it at your CloudFormation
+or Terraform (the current directory by default):
 
 ```sh
 hipaa-assistant review-infra                            # the current directory
@@ -63,17 +83,6 @@ hipaa-assistant review-infra --out report.html <path>   # a shareable report (.h
 ```
 
 > AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`.
-
-**Use it inside your AI assistant** so you can ask in plain language (and review application code with no
-extra AWS setup). One command wires it up; then reload your assistant:
-
-```sh
-hipaa-assistant install-mcp --kiro      # or --claude
-```
-
-Then ask, for example: *"What does HIPAA require for encrypting patient data at rest on AWS?"*, *"Review this
-CloudFormation for HIPAA gaps,"* or *"What should I check in this code before it handles patient data?"* Every
-answer carries the citation, version date, and a link to the verbatim eCFR.
 
 ## Advanced usage
 
