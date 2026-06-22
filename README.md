@@ -60,11 +60,18 @@ Wire the tools into Kiro or Claude with one command, then reload your assistant:
 hipaa-assistant install-mcp --kiro      # or --claude
 ```
 
-Now ask in plain language, for example: *"What does HIPAA require for encrypting patient data at rest on
-AWS?"*, *"Review this CloudFormation for HIPAA gaps,"* or *"What should I check in this code before it handles
-patient data?"* The assistant does the reasoning; the tools supply the grounding, so every answer carries the
-citation, version date, and a link to the verbatim eCFR. This is also the no-setup way to review application
-code (no AWS credentials or Amazon Bedrock needed).
+Now ask in plain language, for example:
+
+- *"What does HIPAA require for encrypting patient data at rest on AWS?"*
+- *"Review this CloudFormation for HIPAA gaps."*
+- *"What should I check in this code before it handles patient data?"*
+
+The assistant reasons; the tools supply the grounding. Every answer carries:
+
+- the control citation and a link to the verbatim eCFR paragraph
+- the regulation's version date
+
+It is also the no-setup way to review application code (no AWS credentials or Amazon Bedrock needed).
 
 ### Run it in your terminal or CI
 
