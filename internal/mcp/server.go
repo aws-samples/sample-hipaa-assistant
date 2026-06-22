@@ -138,6 +138,44 @@ func errText(s string) *sdk.CallToolResult {
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: s}}, IsError: true}
 }
 
+// sectionSet collects CFR section numbers in first-seen order, so a tool
+// result's verbatim-regulation grounding lists each cited section exactly once.
+type sectionSet struct {
+	order []string
+	seen  map[string]bool
+}
+
+func newSectionSet() *sectionSet { return &sectionSet{seen: map[string]bool{}} }
+
+// add records a section, ignoring blanks and repeats.
+func (ss *sectionSet) add(section string) {
+	if section != "" && !ss.seen[section] {
+		ss.seen[section] = true
+		ss.order = append(ss.order, section)
+	}
+}
+
+// addCitation records the section of the control a citation maps to, if any.
+func (ss *sectionSet) addCitation(citation string) {
+	if c, ok := catalog.ByCitation(citation); ok {
+		ss.add(c.Section)
+	}
+}
+
+// parseIaC validates and parses IaC content for a tool, returning either the
+// findings or an error result to hand back to the caller (with emptyMsg used
+// when no content was provided). Shared by review_infra and generate_report.
+func (s *Server) parseIaC(content, emptyMsg string) ([]iac.Finding, *sdk.CallToolResult) {
+	if strings.TrimSpace(content) == "" {
+		return nil, errText(emptyMsg)
+	}
+	findings, err := iac.ScanIaC([]byte(content))
+	if err != nil {
+		return nil, errText("Could not parse the infrastructure-as-code (CloudFormation JSON/YAML or Terraform): " + err.Error())
+	}
+	return findings, nil
+}
+
 func (s *Server) getRegulation(ctx context.Context, _ *sdk.CallToolRequest, in sectionArgs) (*sdk.CallToolResult, any, error) {
 	if strings.TrimSpace(in.Section) == "" {
 		return errText("Provide a CFR section, e.g. 164.312."), nil, nil
@@ -159,29 +197,22 @@ func (s *Server) findControls(ctx context.Context, _ *sdk.CallToolRequest, in qu
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\nControls relevant to %q:\n", disclaimer, in.Query)
-	var sectionsInOrder []string
-	seenSection := map[string]bool{}
+	sections := newSectionSet()
 	for _, r := range results {
 		c := r.Control
-		if !seenSection[c.Section] {
-			seenSection[c.Section] = true
-			sectionsInOrder = append(sectionsInOrder, c.Section)
-		}
+		sections.add(c.Section)
 		fmt.Fprintf(&b, "\n[%s] %s (%s)\n  AWS: %s\n  Guidance: %s\n  Sources: %s\n",
 			c.Citation, c.Label, c.Designation,
 			strings.Join(c.AWSServices, ", "), c.Guidance, catalog.FormatSources(c.Sources))
 	}
-	s.appendGrounding(ctx, &b, sectionsInOrder)
+	s.appendGrounding(ctx, &b, sections.order)
 	return text(b.String()), nil, nil
 }
 
 func (s *Server) scanIaC(ctx context.Context, _ *sdk.CallToolRequest, in contentArgs) (*sdk.CallToolResult, any, error) {
-	if strings.TrimSpace(in.Content) == "" {
-		return errText("Provide infrastructure-as-code to scan (CloudFormation JSON/YAML or Terraform HCL)."), nil, nil
-	}
-	findings, err := iac.ScanIaC([]byte(in.Content))
-	if err != nil {
-		return errText("Could not parse the infrastructure-as-code (CloudFormation JSON/YAML or Terraform): " + err.Error()), nil, nil
+	findings, errResult := s.parseIaC(in.Content, "Provide infrastructure-as-code to scan (CloudFormation JSON/YAML or Terraform HCL).")
+	if errResult != nil {
+		return errResult, nil, nil
 	}
 	return text(s.findingsText(ctx, findings,
 		"No potential HIPAA Security Rule issues found in the provided infrastructure-as-code. This is not a guarantee of compliance.")), nil, nil
@@ -202,12 +233,9 @@ func (s *Server) reviewPosture(ctx context.Context, _ *sdk.CallToolRequest, in r
 }
 
 func (s *Server) generateReport(ctx context.Context, _ *sdk.CallToolRequest, in contentArgs) (*sdk.CallToolResult, any, error) {
-	if strings.TrimSpace(in.Content) == "" {
-		return errText("Provide infrastructure-as-code (CloudFormation or Terraform) to report on."), nil, nil
-	}
-	findings, err := iac.ScanIaC([]byte(in.Content))
-	if err != nil {
-		return errText("Could not parse the infrastructure-as-code: " + err.Error()), nil, nil
+	findings, errResult := s.parseIaC(in.Content, "Provide infrastructure-as-code (CloudFormation or Terraform) to report on.")
+	if errResult != nil {
+		return errResult, nil, nil
 	}
 	items := report.ItemsFrom([]scan.Result{{Findings: findings}})
 	markdown, err := report.Markdown(items)
@@ -224,22 +252,18 @@ func (s *Server) reviewArchitecture(ctx context.Context, _ *sdk.CallToolRequest,
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\nHIPAA Security Rule controls that apply to this architecture (advisory; confirm in your environment):\n", disclaimer)
-	var sectionsInOrder []string
-	seenSection := map[string]bool{}
+	sections := newSectionSet()
 	for _, n := range arch.Review(in.Components) {
 		fmt.Fprintf(&b, "\n[%s] %s", n.Citation, n.Reason)
 		if control, ok := catalog.ByCitation(n.Citation); ok {
 			fmt.Fprintf(&b, "\n  Control: %s (%s)\n  Sources: %s\n",
 				control.Label, control.Designation, catalog.FormatSources(control.Sources))
-			if !seenSection[control.Section] {
-				seenSection[control.Section] = true
-				sectionsInOrder = append(sectionsInOrder, control.Section)
-			}
+			sections.add(control.Section)
 		} else {
 			b.WriteString("\n")
 		}
 	}
-	s.appendGrounding(ctx, &b, sectionsInOrder)
+	s.appendGrounding(ctx, &b, sections.order)
 	return text(b.String()), nil, nil
 }
 
@@ -248,23 +272,16 @@ func (s *Server) reviewArchitecture(ctx context.Context, _ *sdk.CallToolRequest,
 // structured, cited output, validating each citation against a real control.
 func (s *Server) reviewCode(ctx context.Context, _ *sdk.CallToolRequest, in reviewCodeArgs) (*sdk.CallToolResult, any, error) {
 	var b strings.Builder
-	var sectionsInOrder []string
-	seenSection := map[string]bool{}
-	addSection := func(citation string) {
-		if control, ok := catalog.ByCitation(citation); ok && !seenSection[control.Section] {
-			seenSection[control.Section] = true
-			sectionsInOrder = append(sectionsInOrder, control.Section)
-		}
-	}
+	sections := newSectionSet()
 
 	if len(in.Findings) == 0 {
 		fmt.Fprintf(&b, "%s\n\nReview the application source for these HIPAA Security Rule concerns, then call review_code "+
 			"again with the issues you find (each tagged with its control citation) to ground them:\n", disclaimer)
 		for _, c := range code.Concerns() {
 			fmt.Fprintf(&b, "\n[%s] %s\n  Look for: %s\n", c.Citation, c.Topic, c.LookFor)
-			addSection(c.Citation)
+			sections.addCitation(c.Citation)
 		}
-		s.appendGrounding(ctx, &b, sectionsInOrder)
+		s.appendGrounding(ctx, &b, sections.order)
 		return text(b.String()), nil, nil
 	}
 
@@ -283,9 +300,9 @@ func (s *Server) reviewCode(ctx context.Context, _ *sdk.CallToolRequest, in revi
 		if strings.TrimSpace(f.Detail) != "" {
 			fmt.Fprintf(&b, "  Detail: %s\n", f.Detail)
 		}
-		addSection(f.Citation)
+		sections.addCitation(f.Citation)
 	}
-	s.appendGrounding(ctx, &b, sectionsInOrder)
+	s.appendGrounding(ctx, &b, sections.order)
 	return text(b.String()), nil, nil
 }
 
@@ -298,8 +315,7 @@ func (s *Server) findingsText(ctx context.Context, findings []iac.Finding, empty
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\n\n%d potential HIPAA Security Rule issue(s):\n", disclaimer, len(findings))
-	var sectionsInOrder []string
-	seenSection := map[string]bool{}
+	sections := newSectionSet()
 	for _, f := range findings {
 		fmt.Fprintf(&b, "\n[%s] %s", f.Citation, f.Resource)
 		if f.Type != "" {
@@ -310,13 +326,10 @@ func (s *Server) findingsText(ctx context.Context, findings []iac.Finding, empty
 			fmt.Fprintf(&b, "  Control: %s (%s)\n  AWS: %s\n  Sources: %s\n",
 				control.Label, control.Designation, strings.Join(control.AWSServices, ", "),
 				catalog.FormatSources(control.Sources))
-			if !seenSection[control.Section] {
-				seenSection[control.Section] = true
-				sectionsInOrder = append(sectionsInOrder, control.Section)
-			}
+			sections.add(control.Section)
 		}
 	}
-	s.appendGrounding(ctx, &b, sectionsInOrder)
+	s.appendGrounding(ctx, &b, sections.order)
 	b.WriteString("\n" + catalog.BAAReminder + "\n")
 	return b.String()
 }
