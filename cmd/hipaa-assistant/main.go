@@ -6,6 +6,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -68,9 +69,10 @@ Usage:
   hipaa-assistant <command> [options] <file|dir>...
 
 Commands:
-  review-infra  Review CloudFormation/Terraform for potential HIPAA issues (offline; JSON output)
-  review-code   Review application code for HIPAA issues (uses Amazon Bedrock; JSON output)
+  review-infra  Review CloudFormation/Terraform for potential HIPAA issues (offline; current dir by default)
+  review-code   Review application code for HIPAA issues (uses Amazon Bedrock; current dir by default)
   report        Render findings JSON (from review-infra or review-code) into an html/md/csv document
+  install-mcp   Write the MCP client config (Kiro or Claude) so your assistant can use these tools
   mcp           Run the MCP server over stdio for Kiro or another MCP client such as Claude
   version       Print the version
 
@@ -89,6 +91,7 @@ const (
 	reviewInfraUsage = "hipaa-assistant review-infra [--json] [--out report.html|md|csv] [--fail-on-findings] [<file|dir>...]   (default: current directory)"
 	reviewCodeUsage  = "hipaa-assistant review-code [--model M] [--region R] [--json] [--out report.html|md|csv] [--fail-on-findings] [<file|dir>...]   (default: current directory)"
 	reportUsage      = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (merges JSON from stdin or files)"
+	installMCPUsage  = "hipaa-assistant install-mcp [--kiro] [--claude]   (writes the MCP client config; prints it if no target given)"
 )
 
 const outFlagHelp = "write an html, md, or csv report to this file (format from the extension)"
@@ -116,6 +119,8 @@ func main() {
 		os.Exit(runReviewCode(os.Args[2:]))
 	case "report":
 		os.Exit(runReport(os.Args[2:]))
+	case "install-mcp":
+		os.Exit(runInstallMCP(os.Args[2:]))
 	default:
 		fmt.Fprintf(os.Stderr, "hipaa-assistant: unknown command %q. Run 'hipaa-assistant --help' for usage.\n", os.Args[1])
 		os.Exit(2)
@@ -421,6 +426,100 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return string(r[:n]) + "…"
+}
+
+// runInstallMCP writes (or prints) the MCP client config so an assistant can use
+// these tools. It points the server at this binary's own absolute path, so the
+// config keeps working regardless of how the binary was installed.
+func runInstallMCP(args []string) int {
+	flags := flag.NewFlagSet("install-mcp", flag.ContinueOnError)
+	kiro := flags.Bool("kiro", false, "write the Kiro config (~/.kiro/settings/mcp.json)")
+	claude := flags.Bool("claude", false, "write the Claude Code config (.mcp.json in the current directory)")
+	if helpRequested(args) {
+		showHelp(flags, installMCPUsage)
+		return 0
+	}
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = resolved
+	}
+	server := map[string]any{"command": exe, "args": []string{"mcp"}}
+
+	if !*kiro && !*claude {
+		blob, _ := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{"hipaa-assistant": server}}, "", "  ")
+		fmt.Println("Add this to your MCP client config (command is this binary's absolute path):")
+		fmt.Println()
+		fmt.Println(string(blob))
+		fmt.Println("\nOr write it automatically:")
+		fmt.Println("  hipaa-assistant install-mcp --kiro     # ~/.kiro/settings/mcp.json")
+		fmt.Println("  hipaa-assistant install-mcp --claude   # ./.mcp.json (Claude Code, current project)")
+		return 0
+	}
+
+	code := 0
+	if *kiro {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+			return 2
+		}
+		if c := writeMCPConfig(filepath.Join(home, ".kiro", "settings", "mcp.json"), server); c != 0 {
+			code = c
+		}
+	}
+	if *claude {
+		if c := writeMCPConfig(".mcp.json", server); c != 0 {
+			code = c
+		}
+	}
+	return code
+}
+
+// writeMCPConfig merges a hipaa-assistant server entry into the mcpServers map
+// of the given JSON config file, preserving any other servers and creating the
+// file (and parent directories) when absent.
+func writeMCPConfig(path string, server map[string]any) int {
+	config := map[string]any{}
+	if data, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(data, &config); err != nil {
+			fmt.Fprintf(os.Stderr, "hipaa-assistant: %s exists but is not valid JSON: %v\n", path, err)
+			return 2
+		}
+	} else if !os.IsNotExist(err) {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+
+	servers, ok := config["mcpServers"].(map[string]any)
+	if !ok {
+		servers = map[string]any{}
+		config["mcpServers"] = servers
+	}
+	servers["hipaa-assistant"] = server
+
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+	out, err := json.MarshalIndent(config, "", "  ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+	fmt.Fprintf(os.Stderr, "wrote %s — reload your assistant to pick up the hipaa-assistant tools\n", path)
+	return 0
 }
 
 // runReport renders findings JSON (from review-infra or review-code) into a

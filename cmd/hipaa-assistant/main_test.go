@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -216,6 +217,35 @@ func TestPrintHuman(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("human output missing %q\n---\n%s", want, out)
 		}
+	}
+}
+
+// install-mcp merges the hipaa-assistant entry into an existing config without
+// dropping other servers.
+func TestWriteMCPConfigMerges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mcp.json")
+	if err := os.WriteFile(path, []byte(`{"mcpServers":{"other":{"command":"x"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	server := map[string]any{"command": "/abs/hipaa-assistant", "args": []string{"mcp"}}
+	if code := writeMCPConfig(path, server); code != 0 {
+		t.Fatalf("writeMCPConfig exit = %d, want 0", code)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatalf("written config is not valid JSON: %v", err)
+	}
+	servers, _ := cfg["mcpServers"].(map[string]any)
+	if _, ok := servers["other"]; !ok {
+		t.Errorf("merge dropped the existing 'other' server: %s", data)
+	}
+	h, ok := servers["hipaa-assistant"].(map[string]any)
+	if !ok || h["command"] != "/abs/hipaa-assistant" {
+		t.Errorf("hipaa-assistant entry not written correctly: %s", data)
 	}
 }
 
