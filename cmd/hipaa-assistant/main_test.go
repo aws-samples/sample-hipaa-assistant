@@ -207,10 +207,10 @@ func TestPrintHuman(t *testing.T) {
 	out := b.String()
 	for _, want := range []string{
 		"2 potential issue(s) to review",
-		"PatientData (AWS::S3::Bucket) — sets no BucketEncryption",
+		"PatientData (AWS::S3::Bucket): sets no BucketEncryption",
 		"Remediation: add SSE-KMS",
 		"HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption)",
-		"verify: https://www.ecfr.gov",
+		"Verify: https://www.ecfr.gov",
 		"Account-level",
 		catalog.BAAReminder,
 	} {

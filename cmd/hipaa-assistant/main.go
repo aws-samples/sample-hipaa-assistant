@@ -325,7 +325,7 @@ func printFindingHuman(w io.Writer, f iac.Finding) {
 	if label == "" {
 		fmt.Fprintf(w, "  %s\n", f.Issue)
 	} else {
-		fmt.Fprintf(w, "  %s — %s\n", label, f.Issue)
+		fmt.Fprintf(w, "  %s: %s\n", label, f.Issue)
 	}
 	if f.Remediation != "" {
 		fmt.Fprintf(w, "    Remediation: %s\n", f.Remediation)
@@ -335,7 +335,7 @@ func printFindingHuman(w io.Writer, f iac.Finding) {
 		fmt.Fprintf(w, " (%s)", c.Label)
 	}
 	if url := cfr.CitationSourceURL(f.Citation); url != "" {
-		fmt.Fprintf(w, " — verify: %s", url)
+		fmt.Fprintf(w, ". Verify: %s", url)
 	}
 	fmt.Fprintln(w)
 }
