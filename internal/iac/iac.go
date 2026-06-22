@@ -297,7 +297,7 @@ var cloudformationRules = []rule{
 		citation:     "164.308(a)(7)(ii)(A)",
 		remediation:  "Enable point-in-time recovery (PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled: true), and consider AWS Backup, so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
 		check: func(r Resource) (string, bool) {
-			if !cfnNestedFlag(r.Properties, "PointInTimeRecoverySpecification", "PointInTimeRecoveryEnabled") {
+			if !cfnNested(r.Properties, "PointInTimeRecoverySpecification", "PointInTimeRecoveryEnabled", isTrue) {
 				return "DynamoDB table does not enable point-in-time recovery; maintain retrievable copies of ePHI.", true
 			}
 			return "", false
@@ -308,7 +308,7 @@ var cloudformationRules = []rule{
 		citation:     "164.312(a)(2)(iv)",
 		remediation:  "Set EncryptionAtRestOptions.Enabled: true (with a KMS key) so ePHI indexed in the domain is encrypted at rest.",
 		check: func(r Resource) (string, bool) {
-			if !cfnNestedFlag(r.Properties, "EncryptionAtRestOptions", "Enabled") {
+			if !cfnNested(r.Properties, "EncryptionAtRestOptions", "Enabled", isTrue) {
 				return "OpenSearch domain does not enable encryption at rest; encrypt ePHI at rest.", true
 			}
 			return "", false
@@ -319,7 +319,7 @@ var cloudformationRules = []rule{
 		citation:     "164.312(e)(2)(ii)",
 		remediation:  "Set NodeToNodeEncryptionOptions.Enabled: true so ePHI is encrypted as it moves between nodes in the cluster.",
 		check: func(r Resource) (string, bool) {
-			if !cfnNestedFlag(r.Properties, "NodeToNodeEncryptionOptions", "Enabled") {
+			if !cfnNested(r.Properties, "NodeToNodeEncryptionOptions", "Enabled", isTrue) {
 				return "OpenSearch domain does not enable node-to-node encryption; protect ePHI in transit within the cluster.", true
 			}
 			return "", false
@@ -330,7 +330,7 @@ var cloudformationRules = []rule{
 		citation:     "164.312(e)(2)(ii)",
 		remediation:  "Set DomainEndpointOptions.EnforceHTTPS: true so all client traffic to the domain uses TLS.",
 		check: func(r Resource) (string, bool) {
-			if !cfnNestedFlag(r.Properties, "DomainEndpointOptions", "EnforceHTTPS") {
+			if !cfnNested(r.Properties, "DomainEndpointOptions", "EnforceHTTPS", isTrue) {
 				return "OpenSearch domain does not enforce HTTPS; require TLS for ePHI in transit.", true
 			}
 			return "", false
@@ -418,7 +418,7 @@ var cloudformationRules = []rule{
 		citation:     "164.312(a)(2)(iv)",
 		remediation:  "Set ServerSideEncryptionConfiguration.KmsKeyId to a customer-managed KMS key so the index (which holds ingested document content) encrypts ePHI under a key you control.",
 		check: func(r Resource) (string, bool) {
-			if !cfnHasString(r.Properties, "ServerSideEncryptionConfiguration", "KmsKeyId") {
+			if !cfnNested(r.Properties, "ServerSideEncryptionConfiguration", "KmsKeyId", hasString) {
 				return "Kendra index sets no customer-managed KmsKeyId; indexed content uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
 			}
 			return "", false
@@ -597,7 +597,7 @@ var terraformRules = []rule{
 		citation:     "164.308(a)(7)(ii)(A)",
 		remediation:  "Add a point_in_time_recovery block with enabled = true (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
 		check: func(r Resource) (string, bool) {
-			if !terraformNestedFlag(r.Properties, "point_in_time_recovery", "enabled") {
+			if !terraformNested(r.Properties, "point_in_time_recovery", "enabled", isTrue) {
 				return "aws_dynamodb_table does not enable point_in_time_recovery; maintain retrievable copies of ePHI.", true
 			}
 			return "", false
@@ -608,7 +608,7 @@ var terraformRules = []rule{
 		citation:     "164.312(a)(2)(iv)",
 		remediation:  "Add an encrypt_at_rest block with enabled = true (and a kms_key_id) so ePHI indexed in the domain is encrypted at rest.",
 		check: func(r Resource) (string, bool) {
-			if !terraformNestedFlag(r.Properties, "encrypt_at_rest", "enabled") {
+			if !terraformNested(r.Properties, "encrypt_at_rest", "enabled", isTrue) {
 				return "aws_opensearch_domain does not enable encrypt_at_rest; encrypt ePHI at rest.", true
 			}
 			return "", false
@@ -619,7 +619,7 @@ var terraformRules = []rule{
 		citation:     "164.312(e)(2)(ii)",
 		remediation:  "Add a node_to_node_encryption block with enabled = true so ePHI is encrypted as it moves between nodes in the cluster.",
 		check: func(r Resource) (string, bool) {
-			if !terraformNestedFlag(r.Properties, "node_to_node_encryption", "enabled") {
+			if !terraformNested(r.Properties, "node_to_node_encryption", "enabled", isTrue) {
 				return "aws_opensearch_domain does not enable node_to_node_encryption; protect ePHI in transit within the cluster.", true
 			}
 			return "", false
@@ -630,7 +630,7 @@ var terraformRules = []rule{
 		citation:     "164.312(e)(2)(ii)",
 		remediation:  "Set domain_endpoint_options { enforce_https = true } so all client traffic to the domain uses TLS.",
 		check: func(r Resource) (string, bool) {
-			if !terraformNestedFlag(r.Properties, "domain_endpoint_options", "enforce_https") {
+			if !terraformNested(r.Properties, "domain_endpoint_options", "enforce_https", isTrue) {
 				return "aws_opensearch_domain does not enforce HTTPS; require TLS for ePHI in transit.", true
 			}
 			return "", false
@@ -707,7 +707,7 @@ var terraformRules = []rule{
 		citation:     "164.312(a)(2)(iv)",
 		remediation:  "Add a server_side_encryption_configuration block with kms_key_id set to a customer-managed KMS key so indexed document content encrypts ePHI under a key you control.",
 		check: func(r Resource) (string, bool) {
-			if !terraformNestedString(r.Properties, "server_side_encryption_configuration", "kms_key_id") {
+			if !terraformNested(r.Properties, "server_side_encryption_configuration", "kms_key_id", hasString) {
 				return "aws_kendra_index sets no customer-managed kms_key_id; indexed content uses an AWS-owned key by default. Consider a customer-managed key for ePHI.", true
 			}
 			return "", false
@@ -811,54 +811,27 @@ func isZeroNumber(v any) bool {
 	return false
 }
 
-// cfnNestedFlag reports whether a CloudFormation nested object property sets a
-// truthy boolean flag, for example EncryptionAtRestOptions.Enabled or
-// PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled. A missing object
-// counts as false, matching the AWS defaults for the options checked here.
-func cfnNestedFlag(properties map[string]any, object, flag string) bool {
+// cfnNested reports whether a CloudFormation nested object property satisfies
+// pred — isTrue for a boolean flag (for example EncryptionAtRestOptions.Enabled)
+// or hasString for a field (for example ServerSideEncryptionConfiguration.KmsKeyId).
+// A missing object counts as false, matching the AWS defaults for these options.
+func cfnNested(properties map[string]any, object, key string, pred func(any) bool) bool {
 	m, ok := properties[object].(map[string]any)
-	if !ok {
-		return false
-	}
-	return isTrue(m[flag])
+	return ok && pred(m[key])
 }
 
-// cfnHasString reports whether a CloudFormation nested object property has a
-// non-empty string field, for example ServerSideEncryptionConfiguration.KmsKeyId.
-func cfnHasString(properties map[string]any, object, field string) bool {
-	m, ok := properties[object].(map[string]any)
-	if !ok {
-		return false
-	}
-	return hasString(m[field])
-}
-
-// terraformNestedFlag reports whether a Terraform nested block sets a truthy
-// flag, for example encrypt_at_rest { enabled = true }. Nested blocks of the
+// terraformNested reports whether any Terraform nested block of the given type
+// has an attribute satisfying pred — isTrue for a flag (for example
+// encrypt_at_rest { enabled = true }) or hasString for an attribute (for example
+// server_side_encryption_configuration { kms_key_id = "..." }). Blocks of the
 // same type accumulate into a slice, so any matching block satisfies it.
-func terraformNestedFlag(properties map[string]any, block, attr string) bool {
+func terraformNested(properties map[string]any, block, attr string, pred func(any) bool) bool {
 	blocks, ok := properties[block].([]any)
 	if !ok {
 		return false
 	}
 	for _, entry := range blocks {
-		if m, ok := entry.(map[string]any); ok && isTrue(m[attr]) {
-			return true
-		}
-	}
-	return false
-}
-
-// terraformNestedString reports whether a Terraform nested block sets a
-// non-empty string attribute, for example
-// server_side_encryption_configuration { kms_key_id = "..." }.
-func terraformNestedString(properties map[string]any, block, attr string) bool {
-	blocks, ok := properties[block].([]any)
-	if !ok {
-		return false
-	}
-	for _, entry := range blocks {
-		if m, ok := entry.(map[string]any); ok && hasString(m[attr]) {
+		if m, ok := entry.(map[string]any); ok && pred(m[attr]) {
 			return true
 		}
 	}
