@@ -112,7 +112,7 @@ func (s *Server) MCPServer() *sdk.Server {
 		Description: "Review the live posture of already-deployed AWS resources against the HIPAA Security Rule. Use this for any question about whether deployed or existing resources meet HIPAA. Gather the resources READ-ONLY first (for example via the AWS MCP Server) and pass each as {type, name, properties} using CloudFormation-style types and property names. Returns advisory, cited findings with remediation and verbatim CFR. Not a guarantee of compliance."},
 		s.reviewPosture)
 	sdk.AddTool(srv, &sdk.Tool{Name: "generate_report",
-		Description: "Generate a shareable HIPAA Security Rule findings report (Markdown) from CloudFormation or Terraform: a table of findings (citation, control, resource, issue, remediation) with each citation linking to the eCFR paragraph, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-assistant report --format html|csv'."},
+		Description: "Generate a shareable HIPAA Security Rule findings report (Markdown) from CloudFormation or Terraform: a table of findings (citation, control, resource, issue, recommendation) with each citation linking to the eCFR paragraph, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-assistant report --format html|csv'."},
 		s.generateReport)
 
 	return srv
@@ -321,7 +321,7 @@ func (s *Server) findingsText(ctx context.Context, findings []iac.Finding, empty
 		if f.Type != "" {
 			fmt.Fprintf(&b, " (%s)", f.Type)
 		}
-		fmt.Fprintf(&b, "\n  Issue: %s\n  Remediation: %s\n", f.Issue, f.Remediation)
+		fmt.Fprintf(&b, "\n  Issue: %s\n  Recommendation: %s\n", f.Issue, f.Remediation)
 		if control, ok := catalog.ByCitation(f.Citation); ok {
 			fmt.Fprintf(&b, "  Control: %s (%s)\n  AWS: %s\n  Sources: %s\n",
 				control.Label, control.Designation, strings.Join(control.AWSServices, ", "),

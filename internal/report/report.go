@@ -60,7 +60,7 @@ func ItemsFrom(results []scan.Result) []Item {
 // reportColumns is the single source of the report's column headers and order.
 // Every format (HTML, Markdown, CSV) renders exactly these, populated by
 // Item.cells in the same order.
-var reportColumns = []string{"Citation", "Control", "Resource", "Issue", "Remediation"}
+var reportColumns = []string{"Citation", "Control", "Resource", "Issue", "Recommendation"}
 
 // cell is one table cell. Href, when set, makes the cell a link in formats that
 // support it (HTML, Markdown); CSV ignores it and renders Text.

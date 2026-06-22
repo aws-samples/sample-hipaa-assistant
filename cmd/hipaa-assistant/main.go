@@ -328,7 +328,7 @@ func printFindingHuman(w io.Writer, f iac.Finding) {
 		fmt.Fprintf(w, "  %s: %s\n", label, f.Issue)
 	}
 	if f.Remediation != "" {
-		fmt.Fprintf(w, "    Remediation: %s\n", f.Remediation)
+		fmt.Fprintf(w, "    Recommendation: %s\n", f.Remediation)
 	}
 	fmt.Fprintf(w, "    HIPAA Security Rule %s", f.Citation)
 	if c, ok := catalog.ByCitation(f.Citation); ok {

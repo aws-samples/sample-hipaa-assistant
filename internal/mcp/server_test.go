@@ -89,7 +89,7 @@ func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
 		disclaimer,
 		"[164.312(a)(2)(iv)] Data", // unencrypted S3 bucket
 		"[164.312(b)] (template)",  // no CloudTrail
-		"Remediation:",
+		"Recommendation:",
 		"Control:",
 		"Verbatim regulation text:",
 		"§ 164.312 Technical safeguards.", // grounding pulled inline

@@ -22,7 +22,7 @@ func TestMarkdownStructure(t *testing.T) {
 		"not legal advice",
 		"Business Associate Addendum",
 		"## Findings (2)",
-		"| Citation | Control | Resource | Issue | Remediation |",
+		"| Citation | Control | Resource | Issue | Recommendation |",
 		"[164.312(a)(2)(iv)](<https://www.ecfr.gov/current/title-45/section-164.312#p-164.312",
 		"Encryption and decryption (Addressable)",
 		"infra/main.tf: aws_db_instance.db",
@@ -89,7 +89,7 @@ func TestHTMLIsSelfContainedWithCSVDownload(t *testing.T) {
 		"const csvData=",
 		"<table>",
 		"<th>Citation</th>",
-		"<th>Remediation</th>",
+		"<th>Recommendation</th>",
 		"164.312(a)(2)(iv)",
 		`href="https://www.ecfr.gov/current/title-45/section-164.312#p-164.312`, // eCFR paragraph deep link on the citation
 	} {

@@ -125,7 +125,7 @@ func TestRunReportDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read report: %v", err)
 	}
-	if !strings.Contains(string(data), "Citation,Control,Resource,Issue,Remediation") {
+	if !strings.Contains(string(data), "Citation,Control,Resource,Issue,Recommendation") {
 		t.Errorf("csv report missing header: %q", data)
 	}
 	if !strings.Contains(string(data), "164.312(a)(2)(iv)") {
@@ -208,7 +208,7 @@ func TestPrintHuman(t *testing.T) {
 	for _, want := range []string{
 		"2 potential issue(s) to review",
 		"PatientData (AWS::S3::Bucket): sets no BucketEncryption",
-		"Remediation: add SSE-KMS",
+		"Recommendation: add SSE-KMS",
 		"HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption)",
 		"Verify: https://www.ecfr.gov",
 		"Account-level",

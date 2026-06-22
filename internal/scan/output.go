@@ -157,7 +157,7 @@ func SARIF(results []Result, version string) (string, error) {
 			sarifResults = append(sarifResults, sarifResult{
 				RuleID:    f.Citation,
 				Level:     "warning",
-				Message:   sarifText{Text: f.Issue + " Remediation: " + f.Remediation},
+				Message:   sarifText{Text: f.Issue + " Recommendation: " + f.Remediation},
 				Locations: []sarifLocation{{PhysicalLocation: sarifPhysicalLocation{ArtifactLocation: sarifArtifact{URI: r.Path}}}},
 			})
 		}

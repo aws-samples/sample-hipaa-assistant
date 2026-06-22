@@ -14,12 +14,12 @@ Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
 
 infra/db.yaml
   PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
-    Remediation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). ...
+    Recommendation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). ...
     HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
 
 Account-level
   No AWS::CloudTrail::Trail is defined; audit controls require recording and examining activity on systems that contain ePHI. ... Confirm one exists.
-    Remediation: Configure an audit trail (AWS::CloudTrail::Trail, multi-region, with log-file validation) ...
+    Recommendation: Configure an audit trail (AWS::CloudTrail::Trail, multi-region, with log-file validation) ...
     HIPAA Security Rule 164.312(b) (Audit controls). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)
 
 Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
