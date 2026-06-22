@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aws-samples/sample-hipaa-assistant/internal/catalog"
 	"github.com/aws-samples/sample-hipaa-assistant/internal/code"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
+	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
 
 const (
@@ -191,6 +194,35 @@ func TestRunScanRejectsUnknownOutExtension(t *testing.T) {
 	tmpl := writeTemp(t, "t.json", gappyTemplate)
 	if code := runReviewInfra([]string{"--out", filepath.Join(t.TempDir(), "r.txt"), tmpl}); code != 2 {
 		t.Errorf("unknown --out extension exit = %d, want 2", code)
+	}
+}
+
+// printHuman leads with the resource and the gap, shows the remediation, and
+// cites the control with a verify link to the verbatim eCFR (no paraphrase).
+func TestPrintHuman(t *testing.T) {
+	results := []scan.Result{
+		{Path: "infra.yaml", Findings: []iac.Finding{
+			{Resource: "PatientData", Type: "AWS::S3::Bucket", Citation: "164.312(a)(2)(iv)", Issue: "sets no BucketEncryption", Remediation: "add SSE-KMS"},
+		}},
+		{Path: scan.AccountScope, Findings: []iac.Finding{
+			{Resource: iac.TemplateScope, Citation: "164.312(b)", Issue: "no CloudTrail trail", Remediation: "configure a trail"},
+		}},
+	}
+	var b strings.Builder
+	printHuman(&b, results)
+	out := b.String()
+	for _, want := range []string{
+		"2 potential issue(s) to review",
+		"PatientData (AWS::S3::Bucket) — sets no BucketEncryption",
+		"Remediation: add SSE-KMS",
+		"HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption)",
+		"verify: https://www.ecfr.gov",
+		"Account-level",
+		catalog.BAAReminder,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("human output missing %q\n---\n%s", want, out)
+		}
 	}
 }
 

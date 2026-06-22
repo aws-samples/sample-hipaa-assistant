@@ -86,8 +86,8 @@ Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
 
 const (
-	reviewInfraUsage = "hipaa-assistant review-infra [--out report.html|md|csv] [--fail-on-findings] <file|dir>..."
-	reviewCodeUsage  = "hipaa-assistant review-code [--model M] [--region R] [--out report.html|md|csv] [--fail-on-findings] <file|dir>..."
+	reviewInfraUsage = "hipaa-assistant review-infra [--json] [--out report.html|md|csv] [--fail-on-findings] <file|dir>..."
+	reviewCodeUsage  = "hipaa-assistant review-code [--model M] [--region R] [--json] [--out report.html|md|csv] [--fail-on-findings] <file|dir>..."
 	reportUsage      = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (merges JSON from stdin or files)"
 )
 
@@ -151,6 +151,7 @@ func runReviewInfra(args []string) int {
 	flags := flag.NewFlagSet("review-infra", flag.ContinueOnError)
 	failOnFindings := flags.Bool("fail-on-findings", false,
 		"exit non-zero (1) when potential issues are found; for CI and pre-commit gates")
+	jsonOut := flags.Bool("json", false, "print findings as JSON instead of the readable summary (for piping or CI)")
 	out := flags.String("out", "", outFlagHelp)
 	if helpRequested(args) {
 		showHelp(flags, reviewInfraUsage)
@@ -170,7 +171,7 @@ func runReviewInfra(args []string) int {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
-	return emitAndGate(results, *out, *failOnFindings)
+	return emitAndGate(results, *out, *jsonOut, *failOnFindings)
 }
 
 // reportFormatFromExt maps a report file extension to its renderer format.
@@ -222,19 +223,23 @@ func writeDocument(items []report.Item, outPath string) int {
 	return 0
 }
 
-// emitFindings writes findings to stdout as JSON, or renders a report document
-// to outPath (format from the extension) when it is set. JSON is the only stdout
-// format; html/md/csv reports go to files via --out.
-func emitFindings(results []scan.Result, outPath string) int {
-	if outPath != "" {
+// emitFindings renders findings to stdout — a readable human summary by default,
+// or JSON with --json — or writes a report document to outPath when set (--out
+// takes precedence). Returns a process exit code.
+func emitFindings(results []scan.Result, outPath string, jsonOut bool) int {
+	switch {
+	case outPath != "":
 		return writeDocument(report.ItemsFrom(results), outPath)
+	case jsonOut:
+		out, err := scan.JSON(results)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+			return 2
+		}
+		fmt.Println(out)
+	default:
+		printHuman(os.Stdout, results)
 	}
-	out, err := scan.JSON(results)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
-	}
-	fmt.Println(out)
 	return 0
 }
 
@@ -248,17 +253,87 @@ func scanHasFindings(results []scan.Result) bool {
 	return false
 }
 
-// emitAndGate writes findings (JSON to stdout, or a report to outPath) and then
-// applies --fail-on-findings, returning the process exit code. Shared by
-// review-infra and review-code.
-func emitAndGate(results []scan.Result, outPath string, failOnFindings bool) int {
-	if code := emitFindings(results, outPath); code != 0 {
+// emitAndGate renders findings (per emitFindings) and then applies
+// --fail-on-findings, returning the process exit code. Shared by review-infra
+// and review-code.
+func emitAndGate(results []scan.Result, outPath string, jsonOut, failOnFindings bool) int {
+	if code := emitFindings(results, outPath, jsonOut); code != 0 {
 		return code
 	}
 	if failOnFindings && scanHasFindings(results) {
 		return 1
 	}
 	return 0
+}
+
+// printHuman writes a readable, action-first summary: a bounded count, findings
+// grouped by file (then account-level), and the BAA reminder. Regulation wording
+// is never paraphrased here — each finding carries its citation and a link to
+// the verbatim eCFR paragraph.
+func printHuman(w io.Writer, results []scan.Result) {
+	fmt.Fprintln(w, catalog.Disclaimer)
+
+	var files []scan.Result
+	var account []iac.Finding
+	resourceCount := 0
+	for _, r := range results {
+		if r.Path == scan.AccountScope {
+			account = r.Findings
+			continue
+		}
+		files = append(files, r)
+		resourceCount += len(r.Findings)
+	}
+
+	if resourceCount+len(account) == 0 {
+		fmt.Fprintln(w, "\nNo potential HIPAA Security Rule issues found in what was reviewed. This is not a guarantee of compliance.")
+		fmt.Fprintln(w, "\n"+catalog.BAAReminder)
+		return
+	}
+
+	fmt.Fprintf(w, "\n%d potential issue(s) to review. Advisory and cited to the eCFR; this is not a compliance determination.\n",
+		resourceCount+len(account))
+	for _, g := range files {
+		fmt.Fprintf(w, "\n%s\n", g.Path)
+		for _, f := range g.Findings {
+			printFindingHuman(w, f)
+		}
+	}
+	if len(account) > 0 {
+		fmt.Fprintln(w, "\nAccount-level")
+		for _, f := range account {
+			printFindingHuman(w, f)
+		}
+	}
+	fmt.Fprintln(w, "\n"+catalog.BAAReminder)
+}
+
+// printFindingHuman writes one finding action-first: the resource and the gap,
+// the remediation, then the control citation with a link to the verbatim eCFR
+// paragraph (the authority; this tool never paraphrases the regulation).
+func printFindingHuman(w io.Writer, f iac.Finding) {
+	label := f.Resource
+	if f.Resource == iac.TemplateScope {
+		label = ""
+	} else if f.Type != "" {
+		label = f.Resource + " (" + f.Type + ")"
+	}
+	if label == "" {
+		fmt.Fprintf(w, "  %s\n", f.Issue)
+	} else {
+		fmt.Fprintf(w, "  %s — %s\n", label, f.Issue)
+	}
+	if f.Remediation != "" {
+		fmt.Fprintf(w, "    Remediation: %s\n", f.Remediation)
+	}
+	fmt.Fprintf(w, "    HIPAA Security Rule %s", f.Citation)
+	if c, ok := catalog.ByCitation(f.Citation); ok {
+		fmt.Fprintf(w, " (%s)", c.Label)
+	}
+	if url := cfr.CitationSourceURL(f.Citation); url != "" {
+		fmt.Fprintf(w, " — verify: %s", url)
+	}
+	fmt.Fprintln(w)
 }
 
 // runReviewCode reviews application source for HIPAA issues using Amazon Bedrock
@@ -270,6 +345,7 @@ func runReviewCode(args []string) int {
 	model := flags.String("model", code.DefaultModelID, "Bedrock model or inference profile ID")
 	region := flags.String("region", code.DefaultRegion, "AWS Region for Bedrock")
 	out := flags.String("out", "", outFlagHelp)
+	jsonOut := flags.Bool("json", false, "print findings as JSON instead of the readable summary (for piping or CI)")
 	failOnFindings := flags.Bool("fail-on-findings", false, "exit non-zero (1) when findings are present; for CI gates")
 	if helpRequested(args) {
 		showHelp(flags, reviewCodeUsage)
@@ -301,7 +377,7 @@ func runReviewCode(args []string) int {
 	}
 
 	results := reviewResults(findings)
-	return emitAndGate(results, *out, *failOnFindings)
+	return emitAndGate(results, *out, *jsonOut, *failOnFindings)
 }
 
 // reviewProgress returns a per-file progress reporter that overwrites a single
