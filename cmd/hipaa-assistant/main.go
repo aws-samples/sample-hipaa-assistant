@@ -91,6 +91,8 @@ const (
 	reportUsage      = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (merges JSON from stdin or files)"
 )
 
+const outFlagHelp = "write an html, md, or csv report to this file (format from the extension)"
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Print(usage)
@@ -149,7 +151,7 @@ func runReviewInfra(args []string) int {
 	flags := flag.NewFlagSet("review-infra", flag.ContinueOnError)
 	failOnFindings := flags.Bool("fail-on-findings", false,
 		"exit non-zero (1) when potential issues are found; for CI and pre-commit gates")
-	out := flags.String("out", "", "write an html, md, or csv report to this file (format from the extension)")
+	out := flags.String("out", "", outFlagHelp)
 	if helpRequested(args) {
 		showHelp(flags, reviewInfraUsage)
 		return 0
@@ -168,14 +170,7 @@ func runReviewInfra(args []string) int {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
-
-	if code := emitFindings(results, *out); code != 0 {
-		return code
-	}
-	if scanHasFindings(results) && *failOnFindings {
-		return 1
-	}
-	return 0
+	return emitAndGate(results, *out, *failOnFindings)
 }
 
 // reportFormatFromExt maps a report file extension to its renderer format.
@@ -205,16 +200,16 @@ func renderReport(items []report.Item, format string) (string, error) {
 	return "", fmt.Errorf("unknown report format %q (use html, md, or csv)", format)
 }
 
-// writeReportFile renders results into the report document implied by outPath's
-// extension and writes it, returning a process exit code. Shared by scan and
-// review-code so --out behaves identically for both.
-func writeReportFile(results []scan.Result, outPath string) int {
+// writeDocument renders items as the report format implied by outPath's
+// extension and writes the file, returning a process exit code. Shared by the
+// --out path of review-infra/review-code and by the report command.
+func writeDocument(items []report.Item, outPath string) int {
 	format, ok := reportFormatFromExt(outPath)
 	if !ok {
 		fmt.Fprintf(os.Stderr, "hipaa-assistant: unsupported --out extension %q; use .html, .md, or .csv\n", filepath.Ext(outPath))
 		return 2
 	}
-	doc, err := renderReport(report.ItemsFrom(results), format)
+	doc, err := renderReport(items, format)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
@@ -232,7 +227,7 @@ func writeReportFile(results []scan.Result, outPath string) int {
 // format; html/md/csv reports go to files via --out.
 func emitFindings(results []scan.Result, outPath string) int {
 	if outPath != "" {
-		return writeReportFile(results, outPath)
+		return writeDocument(report.ItemsFrom(results), outPath)
 	}
 	out, err := scan.JSON(results)
 	if err != nil {
@@ -243,7 +238,7 @@ func emitFindings(results []scan.Result, outPath string) int {
 	return 0
 }
 
-// scanHasFindings reports whether any scanned file produced a finding.
+// scanHasFindings reports whether any result produced a finding.
 func scanHasFindings(results []scan.Result) bool {
 	for _, r := range results {
 		if len(r.Findings) > 0 {
@@ -251,6 +246,19 @@ func scanHasFindings(results []scan.Result) bool {
 		}
 	}
 	return false
+}
+
+// emitAndGate writes findings (JSON to stdout, or a report to outPath) and then
+// applies --fail-on-findings, returning the process exit code. Shared by
+// review-infra and review-code.
+func emitAndGate(results []scan.Result, outPath string, failOnFindings bool) int {
+	if code := emitFindings(results, outPath); code != 0 {
+		return code
+	}
+	if failOnFindings && scanHasFindings(results) {
+		return 1
+	}
+	return 0
 }
 
 // runReviewCode reviews application source for HIPAA issues using Amazon Bedrock
@@ -261,7 +269,7 @@ func runReviewCode(args []string) int {
 	flags := flag.NewFlagSet("review-code", flag.ContinueOnError)
 	model := flags.String("model", code.DefaultModelID, "Bedrock model or inference profile ID")
 	region := flags.String("region", code.DefaultRegion, "AWS Region for Bedrock")
-	out := flags.String("out", "", "write an html, md, or csv report to this file (format from the extension)")
+	out := flags.String("out", "", outFlagHelp)
 	failOnFindings := flags.Bool("fail-on-findings", false, "exit non-zero (1) when findings are present; for CI gates")
 	if helpRequested(args) {
 		showHelp(flags, reviewCodeUsage)
@@ -293,13 +301,7 @@ func runReviewCode(args []string) int {
 	}
 
 	results := reviewResults(findings)
-	if code := emitFindings(results, *out); code != 0 {
-		return code
-	}
-	if len(findings) > 0 && *failOnFindings {
-		return 1
-	}
-	return 0
+	return emitAndGate(results, *out, *failOnFindings)
 }
 
 // reviewProgress returns a per-file progress reporter that overwrites a single
@@ -355,16 +357,15 @@ func truncate(s string, n int) string {
 	return string(r[:n]) + "…"
 }
 
-// runReport scans the given paths and writes a compliance report in the chosen
-// format (html, md, or csv) to a file or stdout.
-// runReport renders findings JSON (from scan or review-code) into a shareable
-// document. It reads one or more findings-JSON files (merged in order) or, when
-// none are given, piped stdin. It does not scan; analysis lives in scan and
-// review-code, so the same JSON from either feeds the one renderer here.
+// runReport renders findings JSON (from review-infra or review-code) into a
+// shareable document. It reads one or more findings-JSON files (merged in
+// order) or, when none are given, piped stdin. It does not analyze; analysis
+// lives in review-infra and review-code, so the same JSON from either feeds the
+// one renderer here.
 func runReport(args []string) int {
 	flags := flag.NewFlagSet("report", flag.ContinueOnError)
-	format := flags.String("format", "html", "report format: html, md, or csv")
-	outPath := flags.String("out", "", "write the report to this file instead of stdout")
+	format := flags.String("format", "html", "stdout report format when --out is not used: html, md, or csv")
+	outPath := flags.String("out", "", outFlagHelp)
 	if helpRequested(args) {
 		showHelp(flags, reportUsage)
 		return 0
@@ -379,33 +380,17 @@ func runReport(args []string) int {
 	}
 	items := report.ItemsFrom(results)
 
-	// --out picks the format from its extension (consistent with review-infra
-	// and review-code); --format selects the stdout format when there is no --out.
-	outFormat := *format
+	// --out writes a file, format from its extension (consistent with
+	// review-infra/review-code); without --out, render to stdout in --format.
 	if *outPath != "" {
-		f, ok := reportFormatFromExt(*outPath)
-		if !ok {
-			fmt.Fprintf(os.Stderr, "hipaa-assistant: unsupported --out extension %q; use .html, .md, or .csv\n", filepath.Ext(*outPath))
-			return 2
-		}
-		outFormat = f
+		return writeDocument(items, *outPath)
 	}
-
-	output, err := renderReport(items, outFormat)
+	output, err := renderReport(items, *format)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
-
-	if *outPath == "" {
-		fmt.Print(output)
-		return 0
-	}
-	if err := os.WriteFile(*outPath, []byte(output), 0o644); err != nil {
-		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-		return 2
-	}
-	fmt.Fprintln(os.Stderr, "wrote", *outPath)
+	fmt.Print(output)
 	return 0
 }
 
