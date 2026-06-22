@@ -157,7 +157,7 @@ emits findings as JSON.
 
 ## Reports
 
-For a shareable document, add `--out report.html` (or `.md`/`.csv`) to `scan` or `review-code` — the format
+For a shareable document, add `--out report.html` (or `.md`/`.csv`) to `scan` or `review-code`; the format
 comes from the extension, no pipe needed.
 
 ```sh
