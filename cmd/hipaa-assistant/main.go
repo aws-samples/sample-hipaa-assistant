@@ -75,7 +75,7 @@ Commands:
   version       Print the version
 
 Examples:
-  hipaa-assistant review-infra infra/
+  hipaa-assistant review-infra                 review CloudFormation/Terraform in the current directory
   hipaa-assistant review-infra --out report.html infra/
   hipaa-assistant review-code --out code-report.html src/
   hipaa-assistant review-infra --fail-on-findings infra/
@@ -86,8 +86,8 @@ Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
 
 const (
-	reviewInfraUsage = "hipaa-assistant review-infra [--json] [--out report.html|md|csv] [--fail-on-findings] <file|dir>..."
-	reviewCodeUsage  = "hipaa-assistant review-code [--model M] [--region R] [--json] [--out report.html|md|csv] [--fail-on-findings] <file|dir>..."
+	reviewInfraUsage = "hipaa-assistant review-infra [--json] [--out report.html|md|csv] [--fail-on-findings] [<file|dir>...]   (default: current directory)"
+	reviewCodeUsage  = "hipaa-assistant review-code [--model M] [--region R] [--json] [--out report.html|md|csv] [--fail-on-findings] [<file|dir>...]   (default: current directory)"
 	reportUsage      = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (merges JSON from stdin or files)"
 )
 
@@ -162,8 +162,7 @@ func runReviewInfra(args []string) int {
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage:", reviewInfraUsage)
-		return 2
+		paths = []string{"."} // zero-config: review the current directory
 	}
 
 	results, err := scan.Paths(paths)
@@ -356,8 +355,7 @@ func runReviewCode(args []string) int {
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage:", reviewCodeUsage)
-		return 2
+		paths = []string{"."} // zero-config: review source under the current directory
 	}
 
 	ctx := context.Background()

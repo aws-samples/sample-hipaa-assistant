@@ -64,12 +64,6 @@ func TestReviewResultsGroupsByFileWithQuote(t *testing.T) {
 	}
 }
 
-func TestRunReviewCodeNeedsPaths(t *testing.T) {
-	if got := runReviewCode(nil); got != 2 {
-		t.Errorf("runReviewCode(nil) = %d, want 2 (usage error)", got)
-	}
-}
-
 // -h on a subcommand prints help and exits 0 (not treated as an error), per CLI
 // convention.
 func TestSubcommandHelpExitsZero(t *testing.T) {
@@ -103,7 +97,6 @@ func TestRunScanExitCodes(t *testing.T) {
 		{"findings gated", []string{"--fail-on-findings", gappy}, 1},
 		{"clean gated", []string{"--fail-on-findings", clean}, 0},
 		{"explicit unparseable file fails loud", []string{broken}, 2},
-		{"no paths", nil, 2},
 		{"missing path", []string{filepath.Join(t.TempDir(), "nope.json")}, 2},
 	}
 	for _, c := range cases {
