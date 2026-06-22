@@ -2,8 +2,8 @@
 # It scans changed CloudFormation/Terraform files and fails the commit when a
 # potential HIPAA Security Rule issue is found. Findings are advisory and cited.
 - id: hipaa-assistant
-  name: hipaa-assistant (HIPAA Security Rule scan)
-  description: Scan changed CloudFormation/Terraform for potential HIPAA Security Rule issues.
-  entry: hipaa-assistant scan --fail-on-findings
+  name: hipaa-assistant (HIPAA Security Rule review)
+  description: Review changed CloudFormation/Terraform for potential HIPAA Security Rule issues.
+  entry: hipaa-assistant review-infra --fail-on-findings
   language: golang
   files: \.(tf|json|ya?ml)$

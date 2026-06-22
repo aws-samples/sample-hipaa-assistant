@@ -1,15 +1,12 @@
 package main
 
 import (
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/aws-samples/sample-hipaa-assistant/internal/code"
-	"github.com/aws-samples/sample-hipaa-assistant/internal/iac"
-	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
 
 const (
@@ -18,53 +15,6 @@ const (
 	brokenJSON    = `{"Resorces":{"B":{"Type":"AWS::S3::Bucket"}}}`
 )
 
-// captureStdout runs fn with os.Stdout redirected to a pipe and returns what
-// it wrote.
-func captureStdout(t *testing.T, fn func()) string {
-	t.Helper()
-	original := os.Stdout
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("pipe: %v", err)
-	}
-	os.Stdout = w
-	fn()
-	w.Close()
-	os.Stdout = original
-	data, _ := io.ReadAll(r)
-	return string(data)
-}
-
-// printScanText renders the canonical scan.Paths shape: resource findings per
-// file, and the AccountScope result under one "Account-level" heading.
-func TestPrintScanTextRendersAccountAndResourceFindings(t *testing.T) {
-	results := []scan.Result{
-		{Path: "a.json", Findings: []iac.Finding{
-			{Resource: "Bucket", Type: "AWS::S3::Bucket", Citation: "164.312(a)(2)(iv)", Issue: "unencrypted", Remediation: "encrypt"},
-		}},
-		{Path: scan.AccountScope, Findings: []iac.Finding{
-			{Resource: iac.TemplateScope, Citation: "164.312(b)", Issue: "No AWS::CloudTrail::Trail is defined.", Remediation: "Configure a trail."},
-		}},
-	}
-	out := captureStdout(t, func() { printScanText(results, false) })
-
-	if !strings.Contains(out, "Account-level") {
-		t.Errorf("expected an Account-level section\n%s", out)
-	}
-	if !strings.Contains(out, "1 on resources, 1 account-level") {
-		t.Errorf("summary should report 1 resource + 1 account-level finding\n%s", out)
-	}
-	if n := strings.Count(out, "No AWS::CloudTrail::Trail is defined."); n != 1 {
-		t.Errorf("account-level finding appeared %d times, want 1\n%s", n, out)
-	}
-}
-
-func TestPrintScanTextCleanReportsNoFindings(t *testing.T) {
-	out := captureStdout(t, func() { printScanText(nil, false) })
-	if !strings.Contains(out, "No potential HIPAA Security Rule issues found") {
-		t.Errorf("expected a clean message, got:\n%s", out)
-	}
-}
 func silenceStdout(t *testing.T) {
 	t.Helper()
 	original := os.Stdout
@@ -125,7 +75,7 @@ func TestSubcommandHelpExitsZero(t *testing.T) {
 		name string
 		fn   func([]string) int
 	}{
-		{"scan", runScan},
+		{"review-infra", runReviewInfra},
 		{"review-code", runReviewCode},
 		{"report", runReport},
 	} {
@@ -155,8 +105,8 @@ func TestRunScanExitCodes(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := runScan(c.args); got != c.want {
-				t.Errorf("runScan(%v) = %d, want %d", c.args, got, c.want)
+			if got := runReviewInfra(c.args); got != c.want {
+				t.Errorf("runReviewInfra(%v) = %d, want %d", c.args, got, c.want)
 			}
 		})
 	}
@@ -221,7 +171,7 @@ func TestRunScanWritesReport(t *testing.T) {
 	silenceStdout(t)
 	tmpl := writeTemp(t, "t.json", gappyTemplate)
 	out := filepath.Join(t.TempDir(), "report.html")
-	if code := runScan([]string{"--out", out, tmpl}); code != 0 {
+	if code := runReviewInfra([]string{"--out", out, tmpl}); code != 0 {
 		t.Fatalf("scan --out exit = %d, want 0", code)
 	}
 	data, err := os.ReadFile(out)
@@ -239,7 +189,7 @@ func TestRunScanWritesReport(t *testing.T) {
 func TestRunScanRejectsUnknownOutExtension(t *testing.T) {
 	silenceStdout(t)
 	tmpl := writeTemp(t, "t.json", gappyTemplate)
-	if code := runScan([]string{"--out", filepath.Join(t.TempDir(), "r.txt"), tmpl}); code != 2 {
+	if code := runReviewInfra([]string{"--out", filepath.Join(t.TempDir(), "r.txt"), tmpl}); code != 2 {
 		t.Errorf("unknown --out extension exit = %d, want 2", code)
 	}
 }

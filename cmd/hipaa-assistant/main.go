@@ -24,8 +24,6 @@ import (
 	"github.com/aws-samples/sample-hipaa-assistant/internal/scan"
 )
 
-const disclaimer = catalog.Disclaimer
-
 // version may be set at build time via -ldflags "-X main.version=...". When it
 // is empty (for example after `go install ...@latest`), buildVersion derives it
 // from the embedded Go build info instead.
@@ -70,17 +68,17 @@ Usage:
   hipaa-assistant <command> [options] <file|dir>...
 
 Commands:
-  scan          Scan CloudFormation/Terraform for potential HIPAA issues (offline; JSON output)
+  review-infra  Review CloudFormation/Terraform for potential HIPAA issues (offline; JSON output)
   review-code   Review application code for HIPAA issues (uses Amazon Bedrock; JSON output)
-  report        Render findings JSON (from scan or review-code) into an html/md/csv document
+  report        Render findings JSON (from review-infra or review-code) into an html/md/csv document
   mcp           Run the MCP server over stdio for Kiro or another MCP client such as Claude
   version       Print the version
 
 Examples:
-  hipaa-assistant scan infra/
-  hipaa-assistant scan --out report.html infra/
+  hipaa-assistant review-infra infra/
+  hipaa-assistant review-infra --out report.html infra/
   hipaa-assistant review-code --out code-report.html src/
-  hipaa-assistant scan --fail-on-findings --format sarif infra/
+  hipaa-assistant review-infra --fail-on-findings infra/
 
 Run 'hipaa-assistant <command> -h' for a command's options.
 
@@ -88,9 +86,9 @@ Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
 
 const (
-	scanUsage       = "hipaa-assistant scan [--format json|text|sarif] [--out report.html|md|csv] [--fail-on-findings] [--verbose] <file|dir>..."
-	reviewCodeUsage = "hipaa-assistant review-code [--model M] [--region R] [--format json|text|sarif] [--out report.html|md|csv] [--verbose] [--fail-on-findings] <file|dir>..."
-	reportUsage     = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (merges JSON from stdin or files)"
+	reviewInfraUsage = "hipaa-assistant review-infra [--out report.html|md|csv] [--fail-on-findings] <file|dir>..."
+	reviewCodeUsage  = "hipaa-assistant review-code [--model M] [--region R] [--out report.html|md|csv] [--fail-on-findings] <file|dir>..."
+	reportUsage      = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (merges JSON from stdin or files)"
 )
 
 func main() {
@@ -110,8 +108,8 @@ func main() {
 			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 			os.Exit(1)
 		}
-	case "scan":
-		os.Exit(runScan(os.Args[2:]))
+	case "review-infra":
+		os.Exit(runReviewInfra(os.Args[2:]))
 	case "review-code":
 		os.Exit(runReviewCode(os.Args[2:]))
 	case "report":
@@ -144,19 +142,16 @@ func showHelp(fs *flag.FlagSet, usageLine string) {
 	fs.PrintDefaults()
 }
 
-// runScan scans the given files/directories and returns a process exit code:
-// 0 = no issues (or advisory mode), 1 = issues found with --fail-on-findings,
-// 2 = usage or operational error.
-func runScan(args []string) int {
-	flags := flag.NewFlagSet("scan", flag.ContinueOnError)
+// runReviewInfra reviews the given CloudFormation/Terraform files or directories
+// and returns a process exit code: 0 = no issues (or advisory mode), 1 = issues
+// found with --fail-on-findings, 2 = usage or operational error.
+func runReviewInfra(args []string) int {
+	flags := flag.NewFlagSet("review-infra", flag.ContinueOnError)
 	failOnFindings := flags.Bool("fail-on-findings", false,
 		"exit non-zero (1) when potential issues are found; for CI and pre-commit gates")
-	verbose := flags.Bool("verbose", false,
-		"include the full issue, remediation, and verify link for each finding")
-	format := flags.String("format", "json", "output format: json, text, or sarif")
 	out := flags.String("out", "", "write an html, md, or csv report to this file (format from the extension)")
 	if helpRequested(args) {
-		showHelp(flags, scanUsage)
+		showHelp(flags, reviewInfraUsage)
 		return 0
 	}
 	if err := flags.Parse(args); err != nil {
@@ -164,7 +159,7 @@ func runScan(args []string) int {
 	}
 	paths := flags.Args()
 	if len(paths) == 0 {
-		fmt.Fprintln(os.Stderr, "Usage:", scanUsage)
+		fmt.Fprintln(os.Stderr, "Usage:", reviewInfraUsage)
 		return 2
 	}
 
@@ -174,12 +169,8 @@ func runScan(args []string) int {
 		return 2
 	}
 
-	if *out != "" {
-		if code := writeReportFile(results, *out); code != 0 {
-			return code
-		}
-	} else if !emitResults(results, *format, *verbose) {
-		return 2
+	if code := emitFindings(results, *out); code != 0 {
+		return code
 	}
 	if scanHasFindings(results) && *failOnFindings {
 		return 1
@@ -236,32 +227,20 @@ func writeReportFile(results []scan.Result, outPath string) int {
 	return 0
 }
 
-// emitResults renders scan results in the chosen format to stdout, returning
-// false (after printing an error) for an unknown format. Shared by scan and
-// review-code so their output is identical across both.
-func emitResults(results []scan.Result, format string, verbose bool) bool {
-	switch format {
-	case "text", "":
-		printScanText(results, verbose)
-	case "json":
-		out, err := scan.JSON(results)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-			return false
-		}
-		fmt.Println(out)
-	case "sarif":
-		out, err := scan.SARIF(results, buildVersion())
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
-			return false
-		}
-		fmt.Println(out)
-	default:
-		fmt.Fprintf(os.Stderr, "hipaa-assistant: unknown format %q (use text, json, or sarif)\n", format)
-		return false
+// emitFindings writes findings to stdout as JSON, or renders a report document
+// to outPath (format from the extension) when it is set. JSON is the only stdout
+// format; html/md/csv reports go to files via --out.
+func emitFindings(results []scan.Result, outPath string) int {
+	if outPath != "" {
+		return writeReportFile(results, outPath)
 	}
-	return true
+	out, err := scan.JSON(results)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
+		return 2
+	}
+	fmt.Println(out)
+	return 0
 }
 
 // scanHasFindings reports whether any scanned file produced a finding.
@@ -274,88 +253,6 @@ func scanHasFindings(results []scan.Result) bool {
 	return false
 }
 
-// printScanText renders the canonical scan.Paths results: a summary line,
-// resource findings grouped by file, then the account-level findings (already
-// deduplicated by scan.Paths) under one heading. Returns whether any findings
-// were present.
-func printScanText(results []scan.Result, verbose bool) bool {
-	fmt.Println(disclaimer)
-
-	var files []scan.Result
-	var account []iac.Finding
-	resourceCount := 0
-	for _, r := range results {
-		if r.Path == scan.AccountScope {
-			account = r.Findings
-			continue
-		}
-		files = append(files, r)
-		resourceCount += len(r.Findings)
-	}
-
-	if resourceCount+len(account) == 0 {
-		fmt.Println("\nNo potential HIPAA Security Rule issues found. This is not a guarantee of compliance.")
-		fmt.Println("\n" + catalog.BAAReminder)
-		return false
-	}
-
-	if len(account) > 0 {
-		fmt.Printf("\n%d potential issue(s) across %d file(s): %d on resources, %d account-level.\n",
-			resourceCount+len(account), len(files), resourceCount, len(account))
-	} else {
-		fmt.Printf("\n%d potential issue(s) across %d file(s).\n", resourceCount, len(files))
-	}
-	if !verbose {
-		fmt.Println("Re-run with --verbose for full remediation and citation links, or with --out report.html for a shareable document.")
-	}
-
-	for _, g := range files {
-		fmt.Printf("\n%s\n", g.Path)
-		for _, f := range g.Findings {
-			printFinding(f, verbose)
-		}
-	}
-	if len(account) > 0 {
-		fmt.Printf("\nAccount-level\n")
-		for _, f := range account {
-			printFinding(f, verbose)
-		}
-	}
-
-	fmt.Println("\n" + catalog.BAAReminder)
-	return true
-}
-
-// printFinding prints one finding: a compact single line by default, or the
-// full issue/remediation/verify block with --verbose. Account-level findings
-// (template scope) are printed without a resource label.
-func printFinding(f iac.Finding, verbose bool) {
-	label := f.Resource
-	if f.Resource == iac.TemplateScope {
-		label = ""
-	} else if f.Type != "" {
-		label = f.Resource + " (" + f.Type + ")"
-	}
-
-	if !verbose {
-		if label == "" {
-			fmt.Printf("  [%s] %s\n", f.Citation, f.Issue)
-		} else {
-			fmt.Printf("  [%s] %s: %s\n", f.Citation, label, f.Issue)
-		}
-		return
-	}
-
-	if label == "" {
-		fmt.Printf("  [%s]\n    Issue: %s\n    Remediation: %s\n", f.Citation, f.Issue, f.Remediation)
-	} else {
-		fmt.Printf("  [%s] %s\n    Issue: %s\n    Remediation: %s\n", f.Citation, label, f.Issue, f.Remediation)
-	}
-	if _, ok := catalog.ByCitation(f.Citation); ok {
-		fmt.Printf("    Verify: %s\n", cfr.CitationSourceURL(f.Citation))
-	}
-}
-
 // runReviewCode reviews application source for HIPAA issues using Amazon Bedrock
 // and returns a process exit code (0 ok/advisory, 1 findings with
 // --fail-on-findings, 2 usage or operational error). Unlike scan/report, this
@@ -364,9 +261,7 @@ func runReviewCode(args []string) int {
 	flags := flag.NewFlagSet("review-code", flag.ContinueOnError)
 	model := flags.String("model", code.DefaultModelID, "Bedrock model or inference profile ID")
 	region := flags.String("region", code.DefaultRegion, "AWS Region for Bedrock")
-	format := flags.String("format", "json", "output format: json, text, or sarif")
 	out := flags.String("out", "", "write an html, md, or csv report to this file (format from the extension)")
-	verbose := flags.Bool("verbose", false, "include the full issue, remediation, and verify link for each finding")
 	failOnFindings := flags.Bool("fail-on-findings", false, "exit non-zero (1) when findings are present; for CI gates")
 	if helpRequested(args) {
 		showHelp(flags, reviewCodeUsage)
@@ -398,12 +293,8 @@ func runReviewCode(args []string) int {
 	}
 
 	results := reviewResults(findings)
-	if *out != "" {
-		if code := writeReportFile(results, *out); code != 0 {
-			return code
-		}
-	} else if !emitResults(results, *format, *verbose) {
-		return 2
+	if code := emitFindings(results, *out); code != 0 {
+		return code
 	}
 	if len(findings) > 0 && *failOnFindings {
 		return 1

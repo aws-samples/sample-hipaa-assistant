@@ -16,8 +16,8 @@ and AWS Security Hub for continuous coverage of deployed resources.
 ## Prerequisites
 
 - [Go](https://go.dev/dl/) 1.26+ (or a prebuilt release binary).
-- For the conversational tools, an MCP client such as Kiro or Claude. `scan` and `report` run standalone.
-- First run fetches CFR text from `www.ecfr.gov` (then cached). `scan`/`report` need no AWS credentials; `review-code` calls Amazon Bedrock (see below).
+- For the conversational tools, an MCP client such as Kiro or Claude. `review-infra` and `report` run standalone.
+- First run fetches CFR text from `www.ecfr.gov` (then cached). `review-infra`/`report` need no AWS credentials; `review-code` calls Amazon Bedrock (see below).
 
 ## Quick start
 
@@ -38,43 +38,26 @@ go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@lat
 
 To update later, re-run the `go install` command above. To build from a local clone instead, see [Build from source](#build-from-source).
 
-### Scan
+### Review infrastructure
 
-Point it at a file or directory of CloudFormation or Terraform. `scan` runs offline, needs no AWS
-credentials, reads `.tf`/`.json`/`.yaml`/`.yml`, and ignores the rest, so you can aim it at a whole repo.
-It prints findings as **JSON** by default; pipe that to `report` for a shareable document, or use
-`--format text` for a quick human-readable summary (`--format sarif` for CI).
+Point it at a file or directory of CloudFormation or Terraform. `review-infra` runs offline, needs no AWS
+credentials, reads `.tf`/`.json`/`.yaml`/`.yml`, and ignores the rest, so you can aim it at a whole repo. It
+prints findings as JSON; add `--out report.html` (or `.md`/`.csv`) for a shareable document.
 
 ```sh
-hipaa-assistant scan infra/                                            # JSON findings
-hipaa-assistant scan --out report.html infra/                          # shareable report (.html, .md, or .csv)
-hipaa-assistant scan --format text infra/                             # readable summary
+hipaa-assistant review-infra infra/                                    # JSON findings
+hipaa-assistant review-infra --out report.html infra/                  # shareable report (.html, .md, or .csv)
 ```
 
-```text
-$ hipaa-assistant scan --format text template.yaml
-Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
-
-2 potential issue(s) across 1 file(s): 1 on resources, 1 account-level.
-
-template.yaml
-  [164.312(a)(2)(iv)] PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
-
-Account-level
-  [164.312(b)] No AWS::CloudTrail::Trail is defined; audit controls require recording and examining activity on systems that contain ePHI. CloudTrail is account-level, so it may already be configured outside this template (for example via a landing zone). Confirm one exists.
-
-Reminder [164.308(b)(1)]: AWS may store, process, or transmit ePHI only under an accepted AWS Business Associate Addendum (BAA). Confirm your BAA is in place in AWS Artifact; hipaa-assistant cannot verify this for you.
-```
-
-> AWS CDK: run `cdk synth` first, then `hipaa-assistant scan cdk.out/`. CDK isn't scanned directly.
+> AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`. CDK isn't scanned directly.
 
 ### Review application code
 
-`scan` checks infrastructure; `review-code` checks application source for the cited code concerns (disabled
+`review-infra` checks infrastructure; `review-code` checks application source for the cited code concerns (disabled
 TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). Reviewing code needs an LLM, so this
 command calls **Amazon Bedrock**: it needs AWS credentials and access to the Claude Sonnet model
 (`us.anthropic.claude-sonnet-4-6`) enabled in your account (it still embeds no model). It prints JSON
-findings (same shape as `scan`); only findings whose quote is verbatim in the file are reported.
+findings (same shape as `review-infra`); only findings whose quote is verbatim in the file are reported.
 
 ```sh
 hipaa-assistant review-code src/                                       # JSON findings; --region (default us-east-2)
@@ -100,7 +83,7 @@ To build a local binary in the repo instead (run it with the `./` prefix):
 
 ```sh
 go build -o hipaa-assistant ./cmd/hipaa-assistant
-./hipaa-assistant scan path/to/template.yaml
+./hipaa-assistant review-infra path/to/template.yaml
 ```
 
 ## Use it in your assistant (MCP)
@@ -139,7 +122,7 @@ it handles patient data?"* Every answer carries the citation, version date, and 
 
 ## Shift left (pre-commit and CI)
 
-`--fail-on-findings` makes `scan` exit non-zero to gate a commit or pull request.
+`--fail-on-findings` makes `review-infra` exit non-zero to gate a commit or pull request.
 
 ```yaml
 # .pre-commit-config.yaml
@@ -152,16 +135,15 @@ repos:
 
 Exit codes: `0` clean or advisory, `1` issues with `--fail-on-findings`, `2` usage or operational error.
 
-For CI, `scan --format sarif` emits SARIF 2.1.0 (upload it to GitHub code scanning); `scan --format json`
-emits findings as JSON.
+In CI, gate with `--fail-on-findings`; the default JSON output can be consumed by other tooling.
 
 ## Reports
 
-For a shareable document, add `--out report.html` (or `.md`/`.csv`) to `scan` or `review-code`; the format
+For a shareable document, add `--out report.html` (or `.md`/`.csv`) to `review-infra` or `review-code`; the format
 comes from the extension, no pipe needed.
 
 ```sh
-hipaa-assistant scan --out report.html infra/
+hipaa-assistant review-infra --out report.html infra/
 hipaa-assistant review-code --out code-report.html src/
 ```
 
@@ -169,7 +151,7 @@ To **combine** infrastructure and code findings into one report, save each as JS
 which merges them (it reads findings JSON from files or stdin):
 
 ```sh
-hipaa-assistant scan infra/ > infra.json
+hipaa-assistant review-infra infra/ > infra.json
 hipaa-assistant review-code src/ > code.json
 hipaa-assistant report --format html --out all.html infra.json code.json
 ```

@@ -10,14 +10,13 @@ which are the things a new version delivers.
 ## [Unreleased]
 
 ### Changed
-- `scan` and `review-code` now output **JSON by default** (previously text); `--format text` gives the
-  human-readable summary and `--format sarif` is for CI.
-- `scan` and `review-code` take **`--out FILE`** to write a shareable report directly, with the format taken
-  from the file extension (`.html`, `.md`, `.csv`) — no pipe needed. So `report infra/` becomes
-  `scan --out report.html infra/`.
-- `report` no longer scans; it renders findings **JSON** (from `scan` or `review-code`) into html/md/csv and
-  **merges** multiple JSON inputs (stdin or files), so one report can combine infrastructure and code
-  findings. Added `scan.ParseJSON` (the inverse of the JSON output) as the shared contract.
+- Renamed the `scan` command to **`review-infra`**, parallel with `review-code`.
+- `review-infra` and `review-code` output **only JSON** to stdout (removed the text and SARIF formats and the
+  `--format`/`--verbose` flags). Add **`--out report.html`** (or `.md`/`.csv`) to write a shareable report
+  directly, with the format taken from the file extension.
+- `report` no longer scans; it renders findings **JSON** (from `review-infra` or `review-code`) into
+  html/md/csv and **merges** multiple JSON inputs (stdin or files), so one report can combine infrastructure
+  and code findings. Added `scan.ParseJSON` (the inverse of the JSON output) as the shared contract.
 
 ### Added
 - CLI ergonomics: `hipaa-assistant`, `help`, `-h`, and `--help` now print a command overview with examples to
@@ -26,13 +25,10 @@ which are the things a new version delivers.
 - `review-code` CLI subcommand: an opt-in, Bedrock-backed review of application source for the cited HIPAA
   code concerns (disabled TLS verification, weak cryptography, hardcoded secrets, ePHI in logs). It keeps only
   findings whose quote is verbatim in the file and whose citation is a recognized concern (anti-hallucination
-  gate), and reuses the `scan` output path (`--format text|json|sarif`, `--fail-on-findings`). Defaults to the
+  gate), outputs JSON (with `--out` for a report and `--fail-on-findings` for CI). Defaults to the
   current Claude Sonnet (`us.anthropic.claude-sonnet-4-6`) in `us-east-2`; needs AWS credentials + Bedrock
-  model access. `scan`/`report` remain creds-free, and the tool still embeds no model. The MCP `review_code`
-  tool (assistant-driven) is unchanged.
-- `scan --format json` and `scan --format sarif` for machine-readable output. SARIF 2.1.0 uploads to GitHub
-  code scanning (advisory findings map to level `warning`, one rule per citation with an eCFR `helpUri`).
-- `scan --verbose` restores the full issue/remediation/verify block; the default text output is now compact.
+  model access. `review-infra`/`report` remain creds-free, and the tool still embeds no model. The MCP
+  `review_code` tool (assistant-driven) is unchanged.
 
 ### Changed
 - The report's three formats (HTML, Markdown, CSV) now present the **same columns** — Citation, Control,
