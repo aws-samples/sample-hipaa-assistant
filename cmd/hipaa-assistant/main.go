@@ -78,9 +78,9 @@ Commands:
 
 Examples:
   hipaa-assistant review-infra                 review CloudFormation/Terraform in the current directory
-  hipaa-assistant review-infra --out report.html infra/
-  hipaa-assistant review-code --out code-report.html src/
-  hipaa-assistant review-infra --fail-on-findings infra/
+  hipaa-assistant review-infra --out report.html <path>
+  hipaa-assistant review-code --out code-report.html <path>
+  hipaa-assistant review-infra --fail-on-findings <path>
 
 Run 'hipaa-assistant <command> -h' for a command's options.
 

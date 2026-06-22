@@ -58,8 +58,8 @@ credentials needed):
 
 ```sh
 hipaa-assistant review-infra                            # the current directory
-hipaa-assistant review-infra infra/                     # a file or directory
-hipaa-assistant review-infra --out report.html infra/   # a shareable report (.html, .md, or .csv)
+hipaa-assistant review-infra <path>                     # a file or directory
+hipaa-assistant review-infra --out report.html <path>   # a shareable report (.html, .md, or .csv)
 ```
 
 > AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`.
@@ -99,7 +99,7 @@ Or gate from any shell with `--fail-on-findings` (exit `1` when issues are prese
 usage or operational error):
 
 ```sh
-hipaa-assistant review-infra --fail-on-findings infra/
+hipaa-assistant review-infra --fail-on-findings <path>
 ```
 
 Add `--json` to either review command for machine-readable findings to pipe into other tooling.
@@ -113,8 +113,8 @@ so this command calls **Amazon Bedrock**: it needs AWS credentials and access to
 quote is verbatim in the file are reported.
 
 ```sh
-hipaa-assistant review-code src/                          # --region (default us-east-2)
-hipaa-assistant review-code --out code-report.html src/   # a shareable report
+hipaa-assistant review-code <path>                          # --region (default us-east-2)
+hipaa-assistant review-code --out code-report.html <path>   # a shareable report
 ```
 
 If you would rather not set up Bedrock, ask your assistant to review the code instead (the `review_code` MCP
@@ -125,7 +125,7 @@ tool; no extra AWS setup).
 Run both with `--json` and pipe them to `report`, which merges the findings (no intermediate files):
 
 ```sh
-{ hipaa-assistant review-infra --json infra/; hipaa-assistant review-code --json src/; } | hipaa-assistant report --out report.html
+{ hipaa-assistant review-infra --json <path>; hipaa-assistant review-code --json <path>; } | hipaa-assistant report --out report.html
 ```
 
 ### MCP tools
