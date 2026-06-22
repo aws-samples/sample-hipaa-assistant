@@ -122,12 +122,10 @@ func auditTrailCheck(trailType string) func([]Resource) []Finding {
 }
 
 // hipaaEligibleServices is the set of AWS service namespaces (the "S3" in
-// "AWS::S3::Bucket") that this tool recognizes as HIPAA-eligible per the AWS
-// HIPAA Eligible Services Reference (see catalog control 164.308(b)(1)). It is
-// reconciled 2026-06-19 against that reference (last updated 2026-05-22); verify
-// against the live reference, which is the authority. The eligibility finding is
-// advisory ("verify"), so an omission prompts a harmless re-check rather than a
-// false assertion of non-eligibility.
+// "AWS::S3::Bucket") recognized as HIPAA-eligible per the AWS HIPAA Eligible
+// Services Reference (catalog control 164.308(b)(1)), reconciled 2026-06-19. The
+// eligibility finding is advisory, so an omission prompts a re-check, not a false
+// claim of non-eligibility.
 var hipaaEligibleServices = map[string]bool{
 	// Storage and databases
 	"S3": true, "RDS": true, "DynamoDB": true, "EFS": true, "FSx": true, "Backup": true,

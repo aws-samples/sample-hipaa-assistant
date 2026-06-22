@@ -41,17 +41,13 @@ type Analyzer interface {
 	Analyze(ctx context.Context, path string, src []byte) (string, error)
 }
 
-// Review walks the paths for source files, has the analyzer review each against
-// the HIPAA concern checklist, and returns only findings whose quote is
-// verbatim in the file and whose citation is a recognized concern — so the
-// model can fabricate neither the evidence nor the control it cites. If
-// progress is non-nil it is called once per file before that file is reviewed,
-// for a caller-supplied progress indicator.
-//
-// A file whose model response cannot be parsed as JSON findings is skipped and
-// its path returned in skipped (never silently dropped, never a clean "pass"),
-// so one malformed response cannot abort a multi-file review. A read or
-// analyzer (Bedrock) error is operational and still returned as err.
+// Review has the analyzer check each source file under paths against the HIPAA
+// concern checklist, returning only findings whose quote is verbatim in the file
+// and whose citation is a recognized concern (so the model can fabricate neither
+// the evidence nor the control). A file whose response is not parseable findings
+// JSON is skipped and its path returned in skipped (never a silent clean pass);
+// read or analyzer errors are returned as err. progress, if non-nil, is called
+// once per file before review.
 func Review(ctx context.Context, paths []string, a Analyzer, progress func(done, total int, path string)) (findings []Finding, skipped []string, err error) {
 	files, err := scan.Walk(paths, SourceExtensions)
 	if err != nil {
@@ -117,13 +113,11 @@ func parseAndVerify(path string, src []byte, raw string) ([]Finding, error) {
 	return out, nil
 }
 
-// extractFindings pulls the JSON findings array out of a model response. The
-// model is told to return only a JSON array, but in practice it sometimes wraps
-// it in markdown fences, prefaces it with prose, mentions a bracketed citation
-// before it, or wraps it in an object. This tolerates all of those: it returns
-// the first bracketed span that parses as a findings array (an empty array means
-// no findings). It errors only when no bracketed span parses, so the caller can
-// skip that one file rather than trust an empty result.
+// extractFindings pulls the JSON findings array out of a model response, which
+// in practice may be wrapped in markdown fences, prose, or an object. It returns
+// the first bracketed span that parses as a findings array (empty means no
+// findings), and errors only when none parses, so the caller skips that file
+// rather than trust an empty result.
 func extractFindings(raw string) ([]rawFinding, error) {
 	s := stripCodeFences(raw)
 	if fs, ok := tryUnmarshalFindings(s); ok {

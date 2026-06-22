@@ -47,13 +47,12 @@ func Concerns() []Concern {
 	}
 }
 
-// ConcernByCitation returns the concern for a control citation, if it is one of
-// the recognized application-code concerns. review_code uses this to validate
-// the citations the assistant attaches to its findings, so a finding can never
-// carry a fabricated citation. The input is normalized first (see
-// normalizeCitation) so cosmetic formatting from a model — brackets, the
-// section sign, a "45 CFR" prefix, surrounding whitespace — does not cause a
-// correctly-grounded finding to be rejected.
+// ConcernByCitation returns the concern for a control citation if it is a
+// recognized application-code concern. review_code uses it to validate the
+// citations the assistant attaches, so a finding cannot carry a fabricated one.
+// The citation is normalized first (see normalizeCitation) so cosmetic model
+// formatting (brackets, the section sign, a "45 CFR" prefix) does not reject a
+// correctly-grounded finding.
 func ConcernByCitation(citation string) (Concern, bool) {
 	norm := normalizeCitation(citation)
 	for _, c := range Concerns() {

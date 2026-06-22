@@ -235,13 +235,11 @@ var technicalSafeguards = []Control{
 	},
 }
 
-// administrativeSafeguards holds the parts of 45 CFR 164.308 (Administrative
-// Safeguards) that are verifiable from infrastructure-as-code. Most
-// administrative safeguards are organizational process (risk analysis,
-// workforce training, sanction policies) and stay out of scope, because the
-// tool only reports what it can ground in an observable technical fact. The
-// data backup plan is the exception: RDS automated backups and DynamoDB
-// point-in-time recovery are concrete, checkable backup mechanisms.
+// administrativeSafeguards holds the parts of 45 CFR 164.308 verifiable from
+// infrastructure-as-code. Most are organizational process (risk analysis,
+// training, sanction policies) and stay out of scope, since the tool only reports
+// observable technical facts. The exception is the data backup plan: RDS
+// automated backups and DynamoDB point-in-time recovery are checkable.
 var administrativeSafeguards = []Control{
 	{
 		Citation:    "164.308(a)(7)(ii)(A)",

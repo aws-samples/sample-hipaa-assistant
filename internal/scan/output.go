@@ -45,16 +45,12 @@ func JSON(results []Result) (string, error) {
 	return string(b), nil
 }
 
-// ParseJSON reconstructs scan results from the JSON produced by JSON. It is the
-// inverse of JSON, so the output of `review-infra` or `review-code` can be fed
-// to the report renderer. It accepts one OR MORE concatenated JSON arrays, so
-// piping both commands into report works:
-//
-//	{ hipaa-assistant review-infra infra/; hipaa-assistant review-code src/; } | hipaa-assistant report
-//
-// Findings are grouped by file in first-seen order; account-level findings
-// round-trip back under the AccountScope path. The Verify link is recomputed
-// from the citation, so a JSON->ParseJSON->JSON round-trip is stable.
+// ParseJSON is the inverse of JSON: it reconstructs results from the JSON emitted
+// by review-infra or review-code so they can be piped to the report renderer. It
+// accepts one or more concatenated JSON arrays (so both commands can be piped
+// into one report). Findings are grouped by file in first-seen order, account-
+// level findings round-trip under AccountScope, and the Verify link is recomputed
+// from the citation so a round-trip is stable.
 func ParseJSON(data []byte) ([]Result, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	var findings []jsonFinding
