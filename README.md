@@ -35,22 +35,31 @@ eCFR paragraph, which you read verbatim.
 
 ## Install
 
-**Prebuilt binary (easiest, no toolchain).** Download for macOS, Linux, or Windows from the
-[Releases](https://github.com/aws-samples/sample-hipaa-assistant/releases) page, unpack it, and put
-`hipaa-assistant` on your `PATH`.
-
-Or use a toolchain you already have:
+**With Go 1.26+** (the surest path; works the moment the repo is public):
 
 ```sh
-# Go 1.26+ (installs to $(go env GOPATH)/bin; add it to your PATH if needed)
 go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
+# installs into $(go env GOPATH)/bin; add that to your PATH if it is not already there
+```
 
-# Docker
+**From a clone** (same toolchain; useful for offline or pinned builds):
+
+```sh
+git clone https://github.com/aws-samples/sample-hipaa-assistant.git
+cd sample-hipaa-assistant
+go install ./cmd/hipaa-assistant   # re-run after pulling to update
+```
+
+**With Docker** (no Go toolchain needed):
+
+```sh
 docker build -t hipaa-assistant "https://github.com/aws-samples/sample-hipaa-assistant.git"
 docker run --rm -v "$PWD:/src" -w /src hipaa-assistant review-infra
 ```
 
-To build from a local clone, see [Build from source](#build-from-source).
+If this repository publishes release binaries, prebuilt downloads for macOS, Linux, and Windows are on the
+[Releases](https://github.com/aws-samples/sample-hipaa-assistant/releases) page; unpack one and put
+`hipaa-assistant` on your `PATH`.
 
 ## Use it
 
@@ -88,7 +97,8 @@ hipaa-assistant review-infra --out report.html <path>   # a shareable report (.h
 
 ### Gate a pull request or CI build
 
-Use the GitHub Action to fail a build when potential issues are found:
+Install the tool in a CI step and gate the job with `--fail-on-findings` (exit `1` when issues are present,
+`0` when clean, `2` on a usage or operational error). This works on any runner with Go:
 
 ```yaml
 # .github/workflows/hipaa.yml
@@ -99,16 +109,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: aws-samples/sample-hipaa-assistant@v1
+      - uses: actions/setup-go@v5
         with:
-          path: infra/
+          go-version: "1.26"
+      - run: go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
+      - run: hipaa-assistant review-infra --fail-on-findings infra/
 ```
 
-Or gate from any shell with `--fail-on-findings` (exit `1` when issues are present, `0` when clean, `2` on a
-usage or operational error):
+The same check gates any shell or other CI system:
 
 ```sh
 hipaa-assistant review-infra --fail-on-findings <path>
+```
+
+If this repository publishes a GitHub Action (Actions enabled and a tagged release), you can reference it
+directly instead of installing:
+
+```yaml
+      - uses: aws-samples/sample-hipaa-assistant@v1
+        with:
+          path: infra/
 ```
 
 Add `--json` to either review command for machine-readable findings to pipe into other tooling.
@@ -155,11 +175,7 @@ Claude Code). The server exposes:
 
 ### Build from source
 
-```sh
-git clone https://github.com/aws-samples/sample-hipaa-assistant.git
-cd sample-hipaa-assistant
-go install ./cmd/hipaa-assistant   # onto your PATH; re-run after pulling to update
-```
+See [Install](#install) (the "From a clone" option).
 
 ## How it works
 
