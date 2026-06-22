@@ -94,7 +94,7 @@ func (s *Server) MCPServer() *sdk.Server {
 	srv := sdk.NewServer(&sdk.Implementation{Name: serverName, Version: Version}, nil)
 
 	sdk.AddTool(srv, &sdk.Tool{Name: "find_controls",
-		Description: "Find the HIPAA Security Rule controls relevant to a question, AWS service, or topic. Use this for any question about what HIPAA requires, which controls apply, or whether something is HIPAA-relevant — answer from the returned verbatim, cited CFR rather than from memory, since the regulation changes and this returns the current text. Returns matched controls with their AWS service mappings and the verbatim regulation."},
+		Description: "Find the HIPAA Security Rule controls relevant to a question, AWS service, or topic. Use this for any question about what HIPAA requires, which controls apply, or whether something is HIPAA-relevant; answer from the returned verbatim, cited CFR rather than from memory, since the regulation changes and this returns the current text. Returns matched controls with their AWS service mappings and the verbatim regulation."},
 		s.findControls)
 	sdk.AddTool(srv, &sdk.Tool{Name: "get_regulation",
 		Description: "Get the current, verbatim text of a HIPAA Security Rule CFR section (for example 164.312) with its citation, published version date, and source URL. Use this to quote or confirm what a section actually says instead of recalling it; the text is fetched live from eCFR."},

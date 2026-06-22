@@ -537,7 +537,7 @@ func writeMCPConfig(path string, server map[string]any) int {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant:", err)
 		return 2
 	}
-	fmt.Fprintf(os.Stderr, "wrote %s — reload your assistant to pick up the hipaa-assistant tools\n", path)
+	fmt.Fprintf(os.Stderr, "wrote %s; reload your assistant to pick up the hipaa-assistant tools\n", path)
 	return 0
 }
 
