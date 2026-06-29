@@ -1,12 +1,12 @@
 # HIPAA Assistant
 
 **Find the handful of things in your AWS setup that would fail a HIPAA Security Rule review, before a
-customer, auditor, or BAA asks.** Point it at your CloudFormation/Terraform or your application code, and it
+customer, an auditor, or a BAA review catches them.** Point it at your CloudFormation/Terraform or your application code, and it
 lists the gaps in plain terms, each tied to the **verbatim** Code of Federal Regulations text it comes from:
 
 - runs in your terminal or inside your AI assistant (Kiro, or another MCP client such as Claude)
 - needs no AWS account to start, and ships no model
-- never invents requirements or paraphrases the law: every finding cites a control and links to the exact eCFR paragraph, which you read verbatim
+- never invents requirements or paraphrases the law: every finding cites a control and links to the exact eCFR paragraph
 
 ## Quick start
 
