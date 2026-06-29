@@ -8,19 +8,58 @@ lists the gaps in plain terms, each tied to the **verbatim** Code of Federal Reg
 - needs no AWS account to start, and ships no model
 - never invents requirements or paraphrases the law: every finding cites a control and links to the exact eCFR paragraph, which you read verbatim
 
-```text
-$ hipaa-assistant review-infra
-2 potential issue(s) to review (advisory; cited to the eCFR, not a compliance determination).
+## Quick start
 
-infra/db.yaml
-  PatientData (AWS::S3::Bucket): no BucketEncryption; encrypt ePHI at rest.
-    Recommendation: add a BucketEncryption property (SSE-KMS or SSE-S3).
-    HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption).
-    Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
-...
+Install it (needs Go 1.26+; for prebuilt binaries instead, see [Install](#install)):
+
+```sh
+go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
 ```
 
-*Prefer chat to the terminal? You can ask your AI assistant instead; see [Use it](#use-it).*
+See it work on a throwaway template (nothing is deployed; delete it afterward):
+
+```sh
+cat > /tmp/demo.yaml <<'EOF'
+Resources:
+  PatientData:
+    Type: AWS::S3::Bucket
+  Records:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: postgres
+      StorageEncrypted: false
+      BackupRetentionPeriod: 0
+EOF
+hipaa-assistant review-infra /tmp/demo.yaml
+```
+
+```text
+Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
+
+Reviewed 1 file; 4 potential issue(s) to review.
+Advisory and cited to the eCFR; this is not a compliance determination.
+
+/tmp/demo.yaml
+  PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
+    Recommendation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). ...
+    HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
+  Records (AWS::RDS::DBInstance): RDS instance does not set StorageEncrypted=true; encrypt ePHI at rest. ...
+    HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
+  Records (AWS::RDS::DBInstance): RDS instance sets BackupRetentionPeriod=0, disabling automated backups. ...
+    HIPAA Security Rule 164.308(a)(7)(ii)(A) (Data backup plan). Verify: https://www.ecfr.gov/current/title-45/section-164.308#p-164.308(a)(7)(ii)(A)
+
+Account-level
+  No CloudTrail trail is defined; audit controls require recording and examining activity on systems that contain ePHI. ...
+    HIPAA Security Rule 164.312(b) (Audit controls). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)
+```
+
+Then point it at your own CloudFormation or Terraform:
+
+```sh
+hipaa-assistant review-infra path/to/your/infra
+```
+
+*Prefer chat to the terminal? Wire these tools into your AI assistant instead; see [Use it](#use-it).*
 
 > [!IMPORTANT]
 > Cited guidance, not legal advice. It:

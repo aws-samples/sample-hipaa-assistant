@@ -24,6 +24,12 @@ First release. CFR-grounded HIPAA Security Rule guidance for AWS, in your termin
   and the control citation with a link to the verbatim eCFR paragraph. `--json` is opt-in for machine-readable
   findings; `--out report.html` (`.md`/`.csv`) writes a shareable document, with the format taken from the
   extension. The regulation is never paraphrased: the citation and verify link are the authority.
+- **Try it with no setup.** The README's Quick start reviews a throwaway template you create in one
+  command, so you see real, cited findings on the first run without your own infrastructure handy.
+- **Clear first-run feedback.** The summary states how many files were reviewed and distinguishes "no
+  CloudFormation or Terraform found" from "reviewed and clean", so an empty directory never reads like a
+  compliance pass. Output uses color on a terminal (dimmed legal text, bold counts and file headers) and
+  stays plain in pipes, CI, and when `NO_COLOR` is set.
 - **Zero-config and forgiving invocation.** The path is optional (defaults to the current directory), and
   flags may appear before or after the path (`review-infra <path> --out report.html`).
 - **CI gating.** `--fail-on-findings` exits `1` when potential issues are present, `0` when clean, and `2` on
