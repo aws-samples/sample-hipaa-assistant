@@ -1,22 +1,41 @@
 # HIPAA Assistant
 
 **Find the handful of things in your AWS setup that would fail a HIPAA Security Rule review, before a
-customer, an auditor, or a BAA review catches them.** Point it at your CloudFormation/Terraform or your application code, and it
-lists the gaps in plain terms, each tied to the **verbatim** Code of Federal Regulations text it comes from:
+customer, an auditor, or a BAA review catches them.** Point it at your CloudFormation, Terraform, or
+application code and it lists the gaps in plain terms, each tied to the **verbatim** Code of Federal
+Regulations text it comes from.
 
 - runs in your terminal or inside your AI assistant (Kiro, or another MCP client such as Claude)
 - needs no AWS account to start, and ships no model
 - never invents requirements or paraphrases the law: every finding cites a control and links to the exact eCFR paragraph
 
+> [!IMPORTANT]
+> Cited guidance, not legal advice. It:
+> - does not guarantee HIPAA compliance
+> - never reports a resource as "compliant"
+> - cannot know which resources hold ePHI
+>
+> Confirm compliance with qualified counsel and your security and privacy officers.
+
 ## Quick start
 
-Install it (needs Go 1.26+; for prebuilt binaries instead, see [Install](#install)):
+Install it with Go 1.26+. The binary lands in `$(go env GOPATH)/bin` (usually `~/go/bin`), so make sure that
+directory is on your `PATH`:
 
 ```sh
 go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
 ```
 
-See it work on a throwaway template (nothing is deployed; delete it afterward):
+Or build it from a clone:
+
+```sh
+git clone https://github.com/aws-samples/sample-hipaa-assistant.git
+cd sample-hipaa-assistant
+go install ./cmd/hipaa-assistant   # re-run after pulling to update
+```
+
+Now review some infrastructure. With nothing of your own handy, try a throwaway template (nothing is
+deployed; delete it afterward):
 
 ```sh
 cat > /tmp/demo.yaml <<'EOF'
@@ -53,55 +72,19 @@ Account-level
     HIPAA Security Rule 164.312(b) (Audit controls). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)
 ```
 
-Then point it at your own CloudFormation or Terraform:
+Then point it at your own CloudFormation or Terraform (a file or a directory; the current directory by
+default). It runs fully offline, with no AWS account:
 
 ```sh
 hipaa-assistant review-infra path/to/your/infra
 ```
 
-*Prefer chat to the terminal? Wire these tools into your AI assistant instead; see [Use it](#use-it).*
+> AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`.
 
-> [!IMPORTANT]
-> Cited guidance, not legal advice. It:
-> - does not guarantee HIPAA compliance
-> - never reports a resource as "compliant"
-> - cannot know which resources hold ePHI
->
-> Confirm compliance with qualified counsel and your security and privacy officers.
+## Use it in Kiro
 
-## Requirements
-
-- `review-infra` and `report`: nothing (offline, no AWS account)
-- installing from source: Go 1.26+ (or download a prebuilt binary)
-- `review-code`: AWS credentials and Amazon Bedrock access to Claude Sonnet
-- assistant integration: an MCP client (Kiro or Claude)
-
-## Install
-
-**With Go 1.26+** (the surest path; works the moment the repo is public):
-
-```sh
-go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@latest
-# installs into $(go env GOPATH)/bin; add that to your PATH if it is not already there
-```
-
-**From a clone** (same toolchain; useful for offline or pinned builds):
-
-```sh
-git clone https://github.com/aws-samples/sample-hipaa-assistant.git
-cd sample-hipaa-assistant
-go install ./cmd/hipaa-assistant   # re-run after pulling to update
-# also installs into $(go env GOPATH)/bin; add that to your PATH if it is not already there
-```
-
-## Use it
-
-There are two ways in. Most people start with the assistant; reach for the terminal when you want to repeat
-or automate the check.
-
-### Ask your AI assistant (easiest)
-
-Wire the tools into Kiro or Claude with one command, then reload your assistant:
+Prefer to work in chat? Wire the tools into Kiro (or another MCP client such as Claude) with one command,
+then reload your assistant:
 
 ```sh
 hipaa-assistant install-mcp --kiro      # or --claude
@@ -111,93 +94,20 @@ Now ask in plain language, for example:
 
 - *"What does HIPAA require for encrypting patient data at rest on AWS?"*
 - *"Review this CloudFormation for HIPAA gaps."*
-- *"What should I check in this code before it handles patient data?"*
+- *"Check this code before it handles patient data."*
 
-The assistant reasons; the tools supply the grounding. Every answer carries:
+The assistant reasons; the tools supply the grounding, so every answer carries the control citation, a link
+to the verbatim eCFR paragraph, and the regulation's version date.
 
-- the control citation and a link to the verbatim eCFR paragraph
-- the regulation's version date
-
-It is also the no-setup way to review application code (no AWS credentials or Amazon Bedrock needed).
-
-### Run it in your terminal or CI
-
-For a deterministic, offline, cited scan you can repeat and gate a build on, point it at your CloudFormation
-or Terraform (the current directory by default):
-
-```sh
-hipaa-assistant review-infra                            # the current directory
-hipaa-assistant review-infra <path>                     # a file or directory
-hipaa-assistant review-infra <path> --out report.html   # a shareable report (.html, .md, or .csv)
-```
-
-> AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`.
-
-## Advanced usage
-
-### Gate a CI build
-
-`review-infra` exits `1` when potential issues are present, `0` when clean, and `2` on a usage or operational
-error, so it gates a pipeline with no extra wiring:
-
-```sh
-hipaa-assistant review-infra <path> --fail-on-findings
-```
-
-Install it in CI the way you install any Go tool (for example a `go install …@latest` step), then run the
-command above. Add `--json` for machine-readable findings to pipe into other tooling.
-
-### Review application code (Amazon Bedrock)
-
-`review-infra` checks infrastructure; `review-code` checks application source for the cited code concerns
-(disabled TLS verification, weak cryptography, hardcoded secrets, ePHI in logs).
-
-Reviewing code needs an LLM, so this command calls **Amazon Bedrock**. It requires:
-
-- AWS credentials
-- access to the Claude Sonnet model (`us.anthropic.claude-sonnet-4-6`) enabled in your account
-
-The tool still ships no model, and only findings whose quote is verbatim in the file are reported.
-
-```sh
-hipaa-assistant review-code <path>                          # --region (default us-east-2)
-hipaa-assistant review-code <path> --out code-report.html   # a shareable report
-```
-
-If you would rather not set up Bedrock, ask your assistant to review the code instead (the `review_code` MCP
-tool; no extra AWS setup).
-
-### Combine infrastructure and code into one report
-
-Run both with `--json` and pipe them to `report`, which merges the findings (no intermediate files):
-
-```sh
-{ hipaa-assistant review-infra <path> --json; hipaa-assistant review-code <path> --json; } | hipaa-assistant report --out report.html
-```
-
-### MCP tools
-
-`install-mcp` writes the client config for you. To wire it manually, point your client at the binary's
-absolute path running `hipaa-assistant mcp` over stdio (`.kiro/settings/mcp.json` for Kiro, `.mcp.json` for
-Claude Code). The server exposes:
-
-| Tool | What it does |
-|---|---|
-| `find_controls` | Find the Security Rule controls relevant to a question or AWS topic. |
-| `get_regulation` | Return verbatim CFR text with citation, version date, and source URL. |
-| `review_infra` | Review CloudFormation (JSON/YAML) or Terraform for potential issues. |
-| `review_code` | Return the cited HIPAA concerns to check when reviewing application code; the assistant does the analysis. |
-| `generate_report` | Produce a shareable findings report (cited to eCFR) for a compliance officer. |
-
-### Build from source
-
-See [Install](#install) (the "From a clone" option).
+This is also how you review **application code**: the assistant reads your code in context, and the tool
+supplies the cited concerns to look for (disabled TLS verification, weak cryptography, hardcoded secrets,
+ePHI written to logs). No AWS account or model setup is needed.
 
 ## How it works
 
 Two surfaces, one cited core:
 
-- the **CLI** (`review-infra`, `review-code`, `report`) runs in your terminal or CI
+- the **CLI** runs in your terminal or CI
 - your **AI assistant** calls the same logic through the MCP tools
 
 The core (Go) does the same thing for both:
@@ -228,6 +138,61 @@ and AWS Security Hub for continuous coverage of deployed resources.
                        v
         verbatim eCFR text  (fetched live, then cached)
 ```
+
+## Advanced usage
+
+### Gate a CI build
+
+`review-infra` exits `1` when potential issues are present, `0` when clean, and `2` on a usage or operational
+error, so it gates a pipeline with no extra wiring:
+
+```sh
+hipaa-assistant review-infra path/to/your/infra --fail-on-findings
+```
+
+Install it in CI the way you install any Go tool (for example a `go install ...@latest` step), then run the
+command above. Add `--json` for machine-readable findings to pipe into other tooling.
+
+### Write a shareable report
+
+```sh
+hipaa-assistant review-infra path/to/your/infra --out report.html   # .html, .md, or .csv
+```
+
+### Review application code from the CLI (Amazon Bedrock)
+
+The easiest way to review code is through your assistant (see [Use it in Kiro](#use-it-in-kiro)). For an
+automatable, no-assistant path, `review-code` does the same review from the command line, but because the
+analysis needs an LLM it calls **Amazon Bedrock** and therefore requires AWS credentials and access to the
+Claude Sonnet model (`us.anthropic.claude-sonnet-4-6`). The tool still ships no model, and only findings
+whose quote is verbatim in the file are reported.
+
+```sh
+hipaa-assistant review-code path/to/your/src                          # --region (default us-east-2)
+hipaa-assistant review-code path/to/your/src --out code-report.html
+```
+
+### Combine infrastructure and code into one report
+
+Run both with `--json` and pipe them to `report`, which merges the findings (no intermediate files):
+
+```sh
+{ hipaa-assistant review-infra path/to/your/infra --json; hipaa-assistant review-code path/to/your/src --json; } | hipaa-assistant report --out report.html
+```
+
+### MCP tools
+
+`install-mcp` writes the client config for you. To wire it manually, point your client at the binary's
+absolute path running `hipaa-assistant mcp` over stdio (`.kiro/settings/mcp.json` for Kiro, `.mcp.json` for
+Claude Code). The server exposes:
+
+| Tool | What it does |
+|---|---|
+| `find_controls` | Find the Security Rule controls relevant to a question or AWS topic. |
+| `get_regulation` | Return verbatim CFR text with citation, version date, and source URL. |
+| `review_infra` | Review CloudFormation (JSON/YAML) or Terraform for potential issues. |
+| `review_code` | Return the cited HIPAA concerns to check when reviewing application code; the assistant does the analysis. |
+| `generate_report` | Produce a shareable findings report (cited to eCFR) for a compliance officer. |
 
 ## Security
 
