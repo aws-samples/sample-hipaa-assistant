@@ -207,12 +207,13 @@ func TestPrintHuman(t *testing.T) {
 	printHuman(&b, results, reviewScope{reviewed: 1, noun: "CloudFormation or Terraform"})
 	out := b.String()
 	for _, want := range []string{
-		"Reviewed 1 file; 2 potential issue(s) to review",
-		"PatientData (AWS::S3::Bucket): sets no BucketEncryption",
+		"Reviewed 1 file; 2 potential issues to review",
+		"[1] PatientData (AWS::S3::Bucket): sets no BucketEncryption",
 		"Recommendation: add SSE-KMS",
 		"HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption)",
 		"Verify: https://www.ecfr.gov",
 		"Account-level",
+		"[2] no CloudTrail trail",
 		catalog.BAAReminder,
 	} {
 		if !strings.Contains(out, want) {

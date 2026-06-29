@@ -392,42 +392,55 @@ func printHuman(w io.Writer, results []scan.Result, scope reviewScope) {
 		return
 	}
 
-	fmt.Fprintf(w, "\n%s\n", bold(fmt.Sprintf("Reviewed %s; %d potential issue(s) to review.", plural(scope.reviewed, "file"), total)))
+	fmt.Fprintf(w, "\n%s\n", bold(fmt.Sprintf("Reviewed %s; %s to review.", plural(scope.reviewed, "file"), plural(total, "potential issue"))))
 	fmt.Fprintln(w, "Advisory and cited to the eCFR; this is not a compliance determination.")
+	sep := dim("  " + strings.Repeat("\u2500", 60))
+	n := 0 // running finding number across all groups, so it matches the total above
 	for _, g := range files {
 		fmt.Fprintf(w, "\n%s\n", bold(g.Path))
-		for _, f := range g.Findings {
-			printFindingHuman(w, f)
+		for i, f := range g.Findings {
+			if i > 0 {
+				fmt.Fprintln(w, sep)
+			}
+			n++
+			printFindingHuman(w, n, f)
 		}
 	}
 	if len(account) > 0 {
 		fmt.Fprintf(w, "\n%s\n", bold("Account-level"))
-		for _, f := range account {
-			printFindingHuman(w, f)
+		for i, f := range account {
+			if i > 0 {
+				fmt.Fprintln(w, sep)
+			}
+			n++
+			printFindingHuman(w, n, f)
 		}
 	}
 	fmt.Fprintln(w, "\n"+dim(catalog.BAAReminder))
 }
 
-// printFindingHuman writes one finding action-first: the resource and the gap,
-// the remediation, then the control citation with a link to the verbatim eCFR
-// paragraph (the authority; this tool never paraphrases the regulation).
-func printFindingHuman(w io.Writer, f iac.Finding) {
+// printFindingHuman writes one numbered finding action-first: the index and the
+// resource and the gap, the remediation, then the control citation with a link
+// to the verbatim eCFR paragraph (the authority; this tool never paraphrases the
+// regulation). Continuation lines are indented to align under the resource, past
+// the "[n] " prefix.
+func printFindingHuman(w io.Writer, n int, f iac.Finding) {
 	label := f.Resource
 	if f.Resource == iac.TemplateScope {
 		label = ""
 	} else if f.Type != "" {
 		label = f.Resource + " (" + f.Type + ")"
 	}
+	num := bold(fmt.Sprintf("[%d]", n))
 	if label == "" {
-		fmt.Fprintf(w, "  %s\n", f.Issue)
+		fmt.Fprintf(w, "  %s %s\n", num, f.Issue)
 	} else {
-		fmt.Fprintf(w, "  %s: %s\n", label, f.Issue)
+		fmt.Fprintf(w, "  %s %s: %s\n", num, label, f.Issue)
 	}
 	if f.Remediation != "" {
-		fmt.Fprintf(w, "    Recommendation: %s\n", f.Remediation)
+		fmt.Fprintf(w, "      Recommendation: %s\n", f.Remediation)
 	}
-	fmt.Fprintf(w, "    HIPAA Security Rule %s", f.Citation)
+	fmt.Fprintf(w, "      HIPAA Security Rule %s", f.Citation)
 	if c, ok := catalog.ByCitation(f.Citation); ok {
 		fmt.Fprintf(w, " (%s)", c.Label)
 	}
