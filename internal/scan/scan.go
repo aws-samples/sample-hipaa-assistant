@@ -121,31 +121,35 @@ const AccountScope = "(account-level)"
 
 // Paths scans the given files and directories and returns, for each file, its
 // resource-level findings, plus a single trailing Result (path AccountScope)
-// holding account-level findings deduplicated across all files. A
-// directory-walked file that does not parse as IaC is skipped; an explicitly
+// holding account-level findings deduplicated across all files. It also returns
+// reviewed: the number of files actually parsed as IaC, so a caller can tell
+// "no template was found" (reviewed == 0) apart from "templates were reviewed
+// and were clean" — a clean pass and an empty directory must never look alike.
+//
+// A directory-walked file that does not parse as IaC is skipped; an explicitly
 // named file that does not parse is returned as an error, so a typo'd template
 // can never look like a clean pass. Findings are advisory and cited; this never
 // determines compliance.
-func Paths(paths []string) ([]Result, error) {
+func Paths(paths []string) (results []Result, reviewed int, err error) {
 	files, err := Walk(paths, iacExtensions)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	var results []Result
 	var account []iac.Finding
 	accountSeen := map[string]bool{}
 	for _, f := range files {
 		data, err := os.ReadFile(f.Path)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		findings, err := iac.ScanIaC(data)
 		if err != nil {
 			if f.Explicit {
-				return nil, fmt.Errorf("scan %s: %w", f.Path, err)
+				return nil, 0, fmt.Errorf("scan %s: %w", f.Path, err)
 			}
 			continue // discovered file, not parseable as IaC; skip
 		}
+		reviewed++
 		var resourceLevel []iac.Finding
 		for _, fd := range findings {
 			if fd.Resource == iac.TemplateScope {
@@ -164,5 +168,5 @@ func Paths(paths []string) ([]Result, error) {
 	if len(account) > 0 {
 		results = append(results, Result{Path: AccountScope, Findings: account})
 	}
-	return results, nil
+	return results, reviewed, nil
 }

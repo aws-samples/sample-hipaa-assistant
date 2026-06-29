@@ -86,7 +86,7 @@ func TestParseJSONMergesConcatenatedArrays(t *testing.T) {
 func TestParseJSONRoundTrips(t *testing.T) {
 	dir := t.TempDir()
 	gappy := write(t, dir, "t.json", cfnGaps)
-	results, err := Paths([]string{gappy})
+	results, _, err := Paths([]string{gappy})
 	if err != nil {
 		t.Fatalf("Paths: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestPathsScansDirectorySkippingNonIaC(t *testing.T) {
 	write(t, dir, "package.json", notIaC)
 	write(t, dir, "config.yaml", "version: 2\nsomething: else\n")
 
-	results, err := Paths([]string{dir})
+	results, _, err := Paths([]string{dir})
 	if err != nil {
 		t.Fatalf("Paths: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestPathsScansDirectorySkippingNonIaC(t *testing.T) {
 func TestPathsSingleFile(t *testing.T) {
 	dir := t.TempDir()
 	path := write(t, dir, "tpl.json", cfnGaps)
-	results, err := Paths([]string{path})
+	results, _, err := Paths([]string{path})
 	if err != nil {
 		t.Fatalf("Paths: %v", err)
 	}
@@ -172,7 +172,7 @@ func TestPathsDeduplicatesAccountLevelFindings(t *testing.T) {
 	write(t, dir, "b.json", cfnGaps)
 	write(t, dir, "c.json", cfnGaps)
 
-	results, err := Paths([]string{dir})
+	results, _, err := Paths([]string{dir})
 	if err != nil {
 		t.Fatalf("Paths: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestPathsDeduplicatesAccountLevelFindings(t *testing.T) {
 }
 
 func TestPathsMissingPathErrors(t *testing.T) {
-	if _, err := Paths([]string{filepath.Join(t.TempDir(), "nope")}); err == nil {
+	if _, _, err := Paths([]string{filepath.Join(t.TempDir(), "nope")}); err == nil {
 		t.Error("expected an error for a missing path")
 	}
 }
@@ -198,7 +198,7 @@ func TestPathsMissingPathErrors(t *testing.T) {
 func TestPathsExplicitUnparseableFileErrors(t *testing.T) {
 	dir := t.TempDir()
 	broken := write(t, dir, "broken.json", `{"Resorces":{"B":{"Type":"AWS::S3::Bucket"}}}`)
-	if _, err := Paths([]string{broken}); err == nil {
+	if _, _, err := Paths([]string{broken}); err == nil {
 		t.Error("expected an error for an explicitly named unparseable template")
 	}
 }
@@ -209,7 +209,7 @@ func TestPathsDiscoveredUnparseableFileSkipped(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "broken.json", `{"Resorces":{"B":{"Type":"AWS::S3::Bucket"}}}`)
 	write(t, dir, "good.json", cfnGaps)
-	results, err := Paths([]string{dir})
+	results, _, err := Paths([]string{dir})
 	if err != nil {
 		t.Fatalf("Paths over a directory should skip unparseable files, got: %v", err)
 	}

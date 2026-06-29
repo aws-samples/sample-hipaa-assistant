@@ -86,9 +86,12 @@ func TestReviewVerifiesAcrossFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := fakeAnalyzer{resp: `[{"citation":"164.312(e)(1)","line":1,"quote":"verify = False","issue":"TLS off","remediation":"enable"}]`}
-	got, skipped, err := Review(context.Background(), []string{dir}, fake, nil)
+	got, reviewed, skipped, err := Review(context.Background(), []string{dir}, fake, nil)
 	if err != nil {
 		t.Fatalf("Review: %v", err)
+	}
+	if reviewed != 1 {
+		t.Fatalf("expected 1 source file reviewed (only client.py), got %d", reviewed)
 	}
 	if len(skipped) != 0 {
 		t.Fatalf("expected no skipped files, got %v", skipped)
@@ -161,9 +164,12 @@ func TestReviewSkipsUnparseableAndContinues(t *testing.T) {
 		"good.py": `[{"citation":"164.312(e)(1)","line":1,"quote":"verify = False","issue":"TLS off","remediation":"enable"}]`,
 		"bad.py":  `["citation": "164.312(e)(1)", oops not json`,
 	}}
-	got, skipped, err := Review(context.Background(), []string{dir}, fake, nil)
+	got, reviewed, skipped, err := Review(context.Background(), []string{dir}, fake, nil)
 	if err != nil {
 		t.Fatalf("Review returned a hard error for one bad file: %v", err)
+	}
+	if reviewed != 2 {
+		t.Fatalf("expected 2 source files reviewed, got %d", reviewed)
 	}
 	if len(got) != 1 {
 		t.Fatalf("expected 1 finding from good.py, got %d", len(got))

@@ -44,14 +44,16 @@ type Analyzer interface {
 // Review has the analyzer check each source file under paths against the HIPAA
 // concern checklist, returning only findings whose quote is verbatim in the file
 // and whose citation is a recognized concern (so the model can fabricate neither
-// the evidence nor the control). A file whose response is not parseable findings
-// JSON is skipped and its path returned in skipped (never a silent clean pass);
-// read or analyzer errors are returned as err. progress, if non-nil, is called
-// once per file before review.
-func Review(ctx context.Context, paths []string, a Analyzer, progress func(done, total int, path string)) (findings []Finding, skipped []string, err error) {
+// the evidence nor the control). It also returns reviewed: the number of source
+// files looked at, so a caller can tell "no source was found" from "source was
+// reviewed and was clean". A file whose response is not parseable findings JSON
+// is skipped and its path returned in skipped (never a silent clean pass); read
+// or analyzer errors are returned as err. progress, if non-nil, is called once
+// per file before review.
+func Review(ctx context.Context, paths []string, a Analyzer, progress func(done, total int, path string)) (findings []Finding, reviewed int, skipped []string, err error) {
 	files, err := scan.Walk(paths, SourceExtensions)
 	if err != nil {
-		return nil, nil, err
+		return nil, 0, nil, err
 	}
 	for i, f := range files {
 		if progress != nil {
@@ -59,15 +61,16 @@ func Review(ctx context.Context, paths []string, a Analyzer, progress func(done,
 		}
 		src, err := os.ReadFile(f.Path)
 		if err != nil {
-			return nil, nil, err
+			return nil, 0, nil, err
 		}
 		if len(src) > maxFileBytes {
 			src = src[:maxFileBytes]
 		}
 		raw, err := a.Analyze(ctx, f.Path, src)
 		if err != nil {
-			return nil, nil, fmt.Errorf("review %s: %w", f.Path, err)
+			return nil, 0, nil, fmt.Errorf("review %s: %w", f.Path, err)
 		}
+		reviewed++
 		verified, perr := parseAndVerify(f.Path, src, raw)
 		if perr != nil {
 			skipped = append(skipped, f.Path)
@@ -75,7 +78,7 @@ func Review(ctx context.Context, paths []string, a Analyzer, progress func(done,
 		}
 		findings = append(findings, verified...)
 	}
-	return findings, skipped, nil
+	return findings, reviewed, skipped, nil
 }
 
 // rawFinding is one finding as the model returns it, before verification.

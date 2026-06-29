@@ -78,6 +78,7 @@ Commands:
 
 Examples:
   hipaa-assistant review-infra                 review CloudFormation/Terraform in the current directory
+  hipaa-assistant review-infra path/to/infra   review a specific file or directory
   hipaa-assistant review-infra <path> --out report.html
   hipaa-assistant review-code <path> --out code-report.html
   hipaa-assistant review-infra <path> --fail-on-findings
@@ -197,11 +198,17 @@ func runReviewInfra(args []string) int {
 		paths = []string{"."} // zero-config: review the current directory
 	}
 
-	results, err := scan.Paths(paths)
+	results, reviewed, err := scan.Paths(paths)
 	if err != nil {
 		return fail(err)
 	}
-	return emitAndGate(results, *out, *jsonOut, *failOnFindings)
+	scope := reviewScope{
+		reviewed: reviewed,
+		noun:     "CloudFormation or Terraform",
+		paths:    paths,
+		hint:     "Point it at a template or directory, for example: hipaa-assistant review-infra path/to/your/infra",
+	}
+	return emitAndGate(results, scope, *out, *jsonOut, *failOnFindings)
 }
 
 // reportFormatFromExt maps a report file extension to its renderer format.
@@ -254,7 +261,7 @@ func writeDocument(items []report.Item, outPath string) int {
 // emitFindings renders findings to stdout — a readable human summary by default,
 // or JSON with --json — or writes a report document to outPath when set (--out
 // takes precedence). Returns a process exit code.
-func emitFindings(results []scan.Result, outPath string, jsonOut bool) int {
+func emitFindings(results []scan.Result, scope reviewScope, outPath string, jsonOut bool) int {
 	switch {
 	case outPath != "":
 		return writeDocument(report.ItemsFrom(results), outPath)
@@ -265,7 +272,7 @@ func emitFindings(results []scan.Result, outPath string, jsonOut bool) int {
 		}
 		fmt.Println(out)
 	default:
-		printHuman(os.Stdout, results)
+		printHuman(os.Stdout, results, scope)
 	}
 	return 0
 }
@@ -283,8 +290,8 @@ func scanHasFindings(results []scan.Result) bool {
 // emitAndGate renders findings (per emitFindings) and then applies
 // --fail-on-findings, returning the process exit code. Shared by review-infra
 // and review-code.
-func emitAndGate(results []scan.Result, outPath string, jsonOut, failOnFindings bool) int {
-	if code := emitFindings(results, outPath, jsonOut); code != 0 {
+func emitAndGate(results []scan.Result, scope reviewScope, outPath string, jsonOut, failOnFindings bool) int {
+	if code := emitFindings(results, scope, outPath, jsonOut); code != 0 {
 		return code
 	}
 	if failOnFindings && scanHasFindings(results) {
@@ -293,12 +300,70 @@ func emitAndGate(results []scan.Result, outPath string, jsonOut, failOnFindings 
 	return 0
 }
 
-// printHuman writes a readable, action-first summary: a bounded count, findings
-// grouped by file (then account-level), and the BAA reminder. Regulation wording
-// is never paraphrased here — each finding carries its citation and a link to
-// the verbatim eCFR paragraph.
-func printHuman(w io.Writer, results []scan.Result) {
-	fmt.Fprintln(w, catalog.Disclaimer)
+// reviewScope describes what a review command looked at, so the human summary
+// can report it and, when nothing was found, tell "no template/source was
+// present" apart from "what was reviewed was clean".
+type reviewScope struct {
+	reviewed int      // number of files actually reviewed
+	noun     string   // what was reviewed, e.g. "CloudFormation or Terraform"
+	paths    []string // the paths the user asked to review
+	hint     string   // a one-line next step shown when nothing was reviewed
+}
+
+// useColor reports whether to style terminal output. It is computed once from
+// stdout: enabled only when stdout is a terminal and neither NO_COLOR (see
+// no-color.org) nor a dumb terminal opts out. In pipes, CI, and tests stdout is
+// not a terminal, so output stays plain and assertion-friendly.
+var useColor = func() bool {
+	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return false
+	}
+	info, err := os.Stdout.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}()
+
+// dim and bold wrap a whole string in an ANSI style when color is enabled, and
+// return it unchanged otherwise. They wrap the entire string (never a fragment),
+// so callers can still match on the inner text.
+func dim(s string) string {
+	if !useColor {
+		return s
+	}
+	return "\033[2m" + s + "\033[0m"
+}
+
+func bold(s string) string {
+	if !useColor {
+		return s
+	}
+	return "\033[1m" + s + "\033[0m"
+}
+
+// plural renders "1 file" / "2 files" so count lines read naturally.
+func plural(n int, noun string) string {
+	if n == 1 {
+		return fmt.Sprintf("1 %s", noun)
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// joinPaths renders the reviewed paths for the "nothing found" message, mapping
+// the default "." to "the current directory" so the line reads clearly.
+func joinPaths(paths []string) string {
+	if len(paths) == 0 || (len(paths) == 1 && paths[0] == ".") {
+		return "the current directory"
+	}
+	return strings.Join(paths, ", ")
+}
+
+// printHuman writes a readable, action-first summary: a line stating how much
+// was reviewed and how many potential issues turned up, findings grouped by file
+// (then account-level), and the BAA reminder. When nothing turned up it makes
+// clear whether anything was reviewed at all, so an empty directory never looks
+// like a clean pass. Regulation wording is never paraphrased here — each finding
+// carries its citation and a link to the verbatim eCFR paragraph.
+func printHuman(w io.Writer, results []scan.Result, scope reviewScope) {
+	fmt.Fprintln(w, dim(catalog.Disclaimer))
 
 	var files []scan.Result
 	var account []iac.Finding
@@ -311,28 +376,37 @@ func printHuman(w io.Writer, results []scan.Result) {
 		files = append(files, r)
 		resourceCount += len(r.Findings)
 	}
+	total := resourceCount + len(account)
 
-	if resourceCount+len(account) == 0 {
-		fmt.Fprintln(w, "\nNo potential HIPAA Security Rule issues found in what was reviewed. This is not a guarantee of compliance.")
-		fmt.Fprintln(w, "\n"+catalog.BAAReminder)
+	if total == 0 {
+		if scope.reviewed == 0 {
+			fmt.Fprintf(w, "\nReviewed 0 files: no %s files found in %s.\n", scope.noun, joinPaths(scope.paths))
+			if scope.hint != "" {
+				fmt.Fprintln(w, scope.hint)
+			}
+		} else {
+			fmt.Fprintf(w, "\nReviewed %s; no potential HIPAA Security Rule issues found. This is not a guarantee of compliance.\n",
+				plural(scope.reviewed, "file"))
+		}
+		fmt.Fprintln(w, "\n"+dim(catalog.BAAReminder))
 		return
 	}
 
-	fmt.Fprintf(w, "\n%d potential issue(s) to review. Advisory and cited to the eCFR; this is not a compliance determination.\n",
-		resourceCount+len(account))
+	fmt.Fprintf(w, "\n%s\n", bold(fmt.Sprintf("Reviewed %s; %d potential issue(s) to review.", plural(scope.reviewed, "file"), total)))
+	fmt.Fprintln(w, "Advisory and cited to the eCFR; this is not a compliance determination.")
 	for _, g := range files {
-		fmt.Fprintf(w, "\n%s\n", g.Path)
+		fmt.Fprintf(w, "\n%s\n", bold(g.Path))
 		for _, f := range g.Findings {
 			printFindingHuman(w, f)
 		}
 	}
 	if len(account) > 0 {
-		fmt.Fprintln(w, "\nAccount-level")
+		fmt.Fprintf(w, "\n%s\n", bold("Account-level"))
 		for _, f := range account {
 			printFindingHuman(w, f)
 		}
 	}
-	fmt.Fprintln(w, "\n"+catalog.BAAReminder)
+	fmt.Fprintln(w, "\n"+dim(catalog.BAAReminder))
 }
 
 // printFindingHuman writes one finding action-first: the resource and the gap,
@@ -391,7 +465,7 @@ func runReviewCode(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	findings, skipped, err := code.Review(ctx, paths, analyzer, reviewProgress())
+	findings, reviewed, skipped, err := code.Review(ctx, paths, analyzer, reviewProgress())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hipaa-assistant: code review failed:", err)
 		fmt.Fprintf(os.Stderr, "review-code calls Amazon Bedrock. Confirm AWS credentials for region %s, that access to model %s is enabled, and that the role allows bedrock:InvokeModel and bedrock:GetInferenceProfile.\n", *region, *model)
@@ -402,7 +476,13 @@ func runReviewCode(args []string) int {
 	}
 
 	results := reviewResults(findings)
-	return emitAndGate(results, *out, *jsonOut, *failOnFindings)
+	scope := reviewScope{
+		reviewed: reviewed,
+		noun:     "source",
+		paths:    paths,
+		hint:     "Point it at your application source, for example: hipaa-assistant review-code .",
+	}
+	return emitAndGate(results, scope, *out, *jsonOut, *failOnFindings)
 }
 
 // reviewProgress returns a per-file progress reporter that overwrites a single

@@ -204,10 +204,10 @@ func TestPrintHuman(t *testing.T) {
 		}},
 	}
 	var b strings.Builder
-	printHuman(&b, results)
+	printHuman(&b, results, reviewScope{reviewed: 1, noun: "CloudFormation or Terraform"})
 	out := b.String()
 	for _, want := range []string{
-		"2 potential issue(s) to review",
+		"Reviewed 1 file; 2 potential issue(s) to review",
 		"PatientData (AWS::S3::Bucket): sets no BucketEncryption",
 		"Recommendation: add SSE-KMS",
 		"HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption)",
@@ -217,6 +217,32 @@ func TestPrintHuman(t *testing.T) {
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("human output missing %q\n---\n%s", want, out)
+		}
+	}
+}
+
+// With nothing reviewed, the summary must make clear that no template was found,
+// so an empty directory never reads like a clean compliance pass.
+func TestPrintHumanNothingReviewed(t *testing.T) {
+	var b strings.Builder
+	printHuman(&b, nil, reviewScope{reviewed: 0, noun: "CloudFormation or Terraform", paths: []string{"."}, hint: "Point it at path/to/your/infra"})
+	out := b.String()
+	for _, want := range []string{"Reviewed 0 files", "no CloudFormation or Terraform files found", "the current directory", "Point it at path/to/your/infra"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("nothing-reviewed output missing %q\n---\n%s", want, out)
+		}
+	}
+}
+
+// With files reviewed but no findings, the summary says how many were reviewed
+// (distinct from finding nothing because nothing was looked at).
+func TestPrintHumanReviewedButClean(t *testing.T) {
+	var b strings.Builder
+	printHuman(&b, nil, reviewScope{reviewed: 3, noun: "CloudFormation or Terraform"})
+	out := b.String()
+	for _, want := range []string{"Reviewed 3 files", "no potential HIPAA Security Rule issues found"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("reviewed-but-clean output missing %q\n---\n%s", want, out)
 		}
 	}
 }
