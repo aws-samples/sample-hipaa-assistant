@@ -104,7 +104,11 @@ func scanWith(resources []Resource, rules []rule, templateChecks ...func([]Resou
 const TemplateScope = "(template)"
 
 // auditTrailCheck flags the absence of any audit trail of the given type, since
-// §164.312(b) requires recording activity on systems that contain ePHI.
+// §164.312(b) requires recording activity on systems that contain ePHI. The
+// finding text is dialect-neutral (it does not name the CloudFormation or
+// Terraform resource type) so that scanning a directory mixing both dialects
+// deduplicates this single account-level concern to one entry rather than one
+// per dialect.
 func auditTrailCheck(trailType string) func([]Resource) []Finding {
 	return func(resources []Resource) []Finding {
 		for _, r := range resources {
@@ -115,8 +119,8 @@ func auditTrailCheck(trailType string) func([]Resource) []Finding {
 		return []Finding{{
 			Resource:    TemplateScope,
 			Citation:    "164.312(b)",
-			Issue:       "No " + trailType + " is defined; audit controls require recording and examining activity on systems that contain ePHI. CloudTrail is account-level, so it may already be configured outside this template (for example via a landing zone). Confirm one exists.",
-			Remediation: "Configure an audit trail (" + trailType + ", multi-region, with log-file validation) and centralize logs for retention and review.",
+			Issue:       "No CloudTrail trail is defined; audit controls require recording and examining activity on systems that contain ePHI. CloudTrail is account-level, so it may already be configured outside this template (for example via a landing zone). Confirm one exists.",
+			Remediation: "Configure an AWS CloudTrail trail (multi-region, with log-file validation) and centralize logs for retention and review.",
 		}}
 	}
 }
