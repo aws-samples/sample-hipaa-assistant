@@ -81,7 +81,8 @@ default). It runs fully offline, with no AWS account:
 hipaa-assistant review-infra path/to/your/infra
 ```
 
-> AWS CDK: run `cdk synth` first, then `hipaa-assistant review-infra cdk.out/`.
+> Using AWS CDK? `cdk synth` writes your stacks out as CloudFormation into `cdk.out/`, so review that
+> synthesized output: `cdk synth && hipaa-assistant review-infra cdk.out/`.
 
 ## Use it in Kiro
 
