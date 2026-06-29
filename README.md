@@ -91,11 +91,8 @@ go install github.com/aws-samples/sample-hipaa-assistant/cmd/hipaa-assistant@lat
 git clone https://github.com/aws-samples/sample-hipaa-assistant.git
 cd sample-hipaa-assistant
 go install ./cmd/hipaa-assistant   # re-run after pulling to update
+# also installs into $(go env GOPATH)/bin; add that to your PATH if it is not already there
 ```
-
-If this repository publishes release binaries, prebuilt downloads for macOS, Linux, and Windows are on the
-[Releases](https://github.com/aws-samples/sample-hipaa-assistant/releases) page; unpack one and put
-`hipaa-assistant` on your `PATH`.
 
 ## Use it
 
