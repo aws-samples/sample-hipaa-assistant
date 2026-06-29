@@ -55,21 +55,23 @@ hipaa-assistant review-infra /tmp/demo.yaml
 ```text
 Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
 
-Reviewed 1 file; 4 potential issue(s) to review.
+Reviewed 1 file; 4 potential issues to review.
 Advisory and cited to the eCFR; this is not a compliance determination.
 
 /tmp/demo.yaml
-  PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
-    Recommendation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). ...
-    HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
-  Records (AWS::RDS::DBInstance): RDS instance does not set StorageEncrypted=true; encrypt ePHI at rest. ...
-    HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
-  Records (AWS::RDS::DBInstance): RDS instance sets BackupRetentionPeriod=0, disabling automated backups. ...
-    HIPAA Security Rule 164.308(a)(7)(ii)(A) (Data backup plan). Verify: https://www.ecfr.gov/current/title-45/section-164.308#p-164.308(a)(7)(ii)(A)
+  [1] PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
+      Recommendation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). ...
+      HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
+  ────────────────────────────────────────────────────────────
+  [2] Records (AWS::RDS::DBInstance): RDS instance does not set StorageEncrypted=true; encrypt ePHI at rest. ...
+      HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
+  ────────────────────────────────────────────────────────────
+  [3] Records (AWS::RDS::DBInstance): RDS instance sets BackupRetentionPeriod=0, disabling automated backups. ...
+      HIPAA Security Rule 164.308(a)(7)(ii)(A) (Data backup plan). Verify: https://www.ecfr.gov/current/title-45/section-164.308#p-164.308(a)(7)(ii)(A)
 
 Account-level
-  No CloudTrail trail is defined; audit controls require recording and examining activity on systems that contain ePHI. ...
-    HIPAA Security Rule 164.312(b) (Audit controls). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)
+  [4] No CloudTrail trail is defined; audit controls require recording and examining activity on systems that contain ePHI. ...
+      HIPAA Security Rule 164.312(b) (Audit controls). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)
 ```
 
 Then point it at your own CloudFormation or Terraform (a file or a directory; the current directory by
