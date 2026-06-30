@@ -110,7 +110,7 @@ The core (Go) does the same thing for both:
 
 It does not interpret the regulation or determine compliance. Pair it with the
 [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
-and AWS Security Hub for continuous coverage of deployed resources.
+and [AWS Security Hub](https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub.html) for continuous coverage of deployed resources.
 
 ```text
   Terminal (CLI)                 AI assistant (Kiro, Claude, ...)
