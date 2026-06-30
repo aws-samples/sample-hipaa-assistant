@@ -67,7 +67,7 @@ type (
 		Section string `json:"section" jsonschema:"CFR section number, e.g. '164.312'."`
 	}
 	contentArgs struct {
-		Content string `json:"content" jsonschema:"The infrastructure-as-code to scan (CloudFormation JSON/YAML or Terraform HCL)."`
+		Content string `json:"content" jsonschema:"The infrastructure-as-code to scan: CloudFormation JSON/YAML or Terraform HCL. For AWS CDK or SAM, pass synthesized templates (cdk.out/ or .aws-sam/), not the CDK/SAM source."`
 	}
 	reviewCodeArgs struct {
 		Findings []codeFinding `json:"findings,omitempty" jsonschema:"Issues found while reviewing the code. Omit to first retrieve the concerns to check; otherwise tag each issue with its control citation."`
@@ -85,7 +85,7 @@ func (s *Server) MCPServer() *sdk.Server {
 		Description: "Get the current, verbatim text of a HIPAA Security Rule CFR section (for example 164.312) with its citation, published version date, and source URL. Use this to quote or confirm what a section actually says instead of recalling it; the text is fetched live from eCFR."},
 		s.getRegulation)
 	sdk.AddTool(srv, &sdk.Tool{Name: "review_infra",
-		Description: "Review CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Use this for any question about whether infrastructure-as-code is HIPAA-compliant or what its gaps are. Returns advisory, cited findings with concrete remediation and the verbatim regulation. Not a guarantee of compliance."},
+		Description: "Review CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Use this for any question about whether infrastructure-as-code is HIPAA-compliant or what its gaps are. Input must be synthesized CloudFormation or Terraform, NOT higher-level source: for AWS CDK or AWS SAM, run `cdk synth` (or `sam build`) first and pass the generated templates from cdk.out/ (or .aws-sam/), rather than reading the CDK/SAM source. Reviewing the source by hand bypasses this deterministic, cited scanner. Returns advisory, cited findings with concrete remediation and the verbatim regulation. Not a guarantee of compliance."},
 		s.scanIaC)
 	sdk.AddTool(srv, &sdk.Tool{Name: "review_code",
 		Description: "Review application source for HIPAA Security Rule issues. Use this before answering any question about whether code is HIPAA-compliant or what to check in code that may handle ePHI. Call with no arguments to get the cited concerns to check (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs); you perform the analysis, then call again with findings (each tagged with a control citation) to return them as structured, cited findings with verbatim CFR. Advisory; apply judgment about whether a code path actually handles ePHI; not a guarantee of compliance."},
