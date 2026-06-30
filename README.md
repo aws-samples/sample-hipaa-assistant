@@ -34,23 +34,15 @@ cd sample-hipaa-assistant
 go install ./cmd/hipaa-assistant   # re-run after pulling to update
 ```
 
-Now review some infrastructure. With nothing of your own handy, try a throwaway template (nothing is
-deployed; delete it afterward):
+Run a review against your infrastructure-as-code. Provide a path to a CloudFormation or Terraform file or
+directory (the current directory is used by default). The review runs fully offline and requires no AWS
+account:
 
 ```sh
-cat > /tmp/demo.yaml <<'EOF'
-Resources:
-  PatientData:
-    Type: AWS::S3::Bucket
-  Records:
-    Type: AWS::RDS::DBInstance
-    Properties:
-      Engine: postgres
-      StorageEncrypted: false
-      BackupRetentionPeriod: 0
-EOF
-hipaa-assistant review-infra /tmp/demo.yaml
+hipaa-assistant review-infra path/to/your/infra
 ```
+
+Example output:
 
 ```text
 Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
@@ -58,27 +50,23 @@ Guidance only. This is not legal advice and does not guarantee HIPAA compliance.
 Reviewed 1 file; 4 potential issues to review.
 Advisory and cited to the eCFR; this is not a compliance determination.
 
-/tmp/demo.yaml
+infra/storage.yaml
   [1] PatientData (AWS::S3::Bucket): S3 bucket sets no BucketEncryption; encrypt ePHI at rest (for example SSE-KMS).
       Recommendation: Add a BucketEncryption property using SSE-KMS (or SSE-S3). ...
       HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
   ────────────────────────────────────────────────────────────
-  [2] Records (AWS::RDS::DBInstance): RDS instance does not set StorageEncrypted=true; encrypt ePHI at rest. ...
+  [2] Records (AWS::RDS::DBInstance): RDS instance does not set StorageEncrypted=true; encrypt ePHI at rest.
+      Recommendation: Set StorageEncrypted: true with a KMS key. ...
       HIPAA Security Rule 164.312(a)(2)(iv) (Encryption and decryption). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(a)(2)(iv)
   ────────────────────────────────────────────────────────────
-  [3] Records (AWS::RDS::DBInstance): RDS instance sets BackupRetentionPeriod=0, disabling automated backups. ...
+  [3] Records (AWS::RDS::DBInstance): RDS instance sets BackupRetentionPeriod=0, disabling automated backups.
+      Recommendation: Set BackupRetentionPeriod to a non-zero number of days (and consider AWS Backup). ...
       HIPAA Security Rule 164.308(a)(7)(ii)(A) (Data backup plan). Verify: https://www.ecfr.gov/current/title-45/section-164.308#p-164.308(a)(7)(ii)(A)
 
 Account-level
-  [4] No CloudTrail trail is defined; audit controls require recording and examining activity on systems that contain ePHI. ...
+  [4] No CloudTrail trail is defined; audit controls require recording and examining activity on systems that contain ePHI.
+      Recommendation: Configure an AWS CloudTrail trail (multi-region, with log-file validation). ...
       HIPAA Security Rule 164.312(b) (Audit controls). Verify: https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)
-```
-
-Then point it at your own CloudFormation or Terraform (a file or a directory; the current directory by
-default). It runs fully offline, with no AWS account:
-
-```sh
-hipaa-assistant review-infra path/to/your/infra
 ```
 
 > Using AWS CDK? `cdk synth` writes your stacks out as CloudFormation into `cdk.out/`, so review that
