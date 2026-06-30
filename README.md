@@ -195,7 +195,7 @@ Claude Code). The server exposes:
 | `find_controls` | Find the Security Rule controls relevant to a question or AWS topic. |
 | `get_regulation` | Return verbatim CFR text with citation, version date, and source URL. |
 | `review_infra` | Review CloudFormation (JSON/YAML) or Terraform for potential issues. |
-| `review_code` | Return the cited HIPAA concerns to check when reviewing application code; the assistant does the analysis. |
+| `review_code` | Supply the cited concerns to check, then verify the assistant's findings: confirm each citation is a real control and each quote appears verbatim in the file. |
 | `generate_report` | Produce a shareable findings report (cited to eCFR) for a compliance officer. |
 
 ## Security
