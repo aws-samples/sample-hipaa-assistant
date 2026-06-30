@@ -93,8 +93,7 @@ to the verbatim eCFR paragraph, and the regulation's version date.
 This is also how you review **application code**: the assistant reads your code in context, and the tool
 supplies the cited concerns to look for (disabled TLS verification, weak cryptography, hardcoded secrets,
 ePHI written to logs) and verifies each finding's quote against your file, so a finding cannot rest on a
-fabricated quote. The analysis runs on your assistant's own model, so there is no separate model, Amazon
-Bedrock, or AWS account to set up (in contrast to the CLI `review-code` path below).
+fabricated quote.
 
 ## How it works
 
