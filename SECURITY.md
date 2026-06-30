@@ -14,5 +14,7 @@ We prefer all communications to be in English.
 
 `hipaa-assistant` provides cited guidance, not legal advice, and does not guarantee HIPAA compliance. It
 runs locally: infrastructure review (`review-infra`) is fully offline, and only `review-code` makes a
-network call (to Amazon Bedrock, using your AWS credentials). It ships no model and stores no credentials.
+network call (to Amazon Bedrock, using your AWS credentials). It sends the source files you point it at to
+Bedrock in your account and Region for analysis and transmits nothing else; it sends no PHI or customer data
+to any third party. It ships no model and stores no credentials.
 Reports about the tool's own behavior or dependencies are welcome through the channel above.

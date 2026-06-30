@@ -146,6 +146,28 @@ hipaa-assistant review-code path/to/your/src                          # --region
 hipaa-assistant review-code path/to/your/src --out code-report.html
 ```
 
+`review-code` needs only Bedrock model-invocation permissions. A minimal IAM policy (adjust the Region and
+model ARNs to your setup):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": ["bedrock:InvokeModel", "bedrock:GetInferenceProfile"],
+    "Resource": [
+      "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-4-6*",
+      "arn:aws:bedrock:*:*:inference-profile/us.anthropic.claude-sonnet-4-6*"
+    ]
+  }]
+}
+```
+
+`review-code` sends the source files you point it at to Amazon Bedrock, in your own account and Region, for
+analysis — and transmits nothing else. `review-infra` is fully offline; `find_controls` and `get_regulation`
+make no code calls, only fetching the public regulation text from ecfr.gov. The tool sends no PHI or customer
+data to any third party.
+
 ### Combine infrastructure and code into one report
 
 Run both with `--json` and pipe them to `report`, which merges the findings (no intermediate files):
