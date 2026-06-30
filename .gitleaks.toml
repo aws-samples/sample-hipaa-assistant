@@ -1,0 +1,20 @@
+# gitleaks configuration for hipaa-assistant.
+#
+# Extends the default gitleaks ruleset and allowlists two SYNTHETIC credential
+# fixtures that exist only in this repository's git history (earlier revisions
+# of internal/code/code_test.go). They were test inputs that verify the code
+# reviewer flags hardcoded credentials, and are not real secrets:
+#   - AKIAIOSFODNN7EXAMPLE is AWS's own published example access key ID.
+#   - "supersecretvalue123" is a dummy password used in a false-positive test
+#     (asserting a credential mentioned in a comment is NOT flagged).
+title = "hipaa-assistant"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic credential fixtures from code-review tests (not real secrets)"
+regexes = [
+  '''AKIAIOSFODNN7EXAMPLE''',
+  '''supersecretvalue123''',
+]
