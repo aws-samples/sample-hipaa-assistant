@@ -89,10 +89,11 @@ func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
 	})
 	wantAll(t, text,
 		disclaimer,
-		"[164.312(a)(2)(iv)] Data", // unencrypted S3 bucket
-		"[164.312(b)] (template)",  // no CloudTrail
+		"[164.312(a)(2)(iv)] Data",   // unencrypted S3 bucket
+		"[164.312(b)] Account-level", // no CloudTrail
 		"Recommendation:",
 		"Control:",
+		"Verify: https://www.ecfr.gov", // finding-level link to the eCFR paragraph
 		"Verbatim regulation text:",
 		"§ 164.312 Technical safeguards.", // grounding pulled inline
 		"Business Associate Addendum",     // standing BAA reminder
@@ -157,6 +158,7 @@ func TestReviewCodeVerifiesQuotesAndGrounds(t *testing.T) {
 		"Verified (quote confirmed verbatim",
 		"[164.312(e)(1)] client.go:1",
 		"InsecureSkipVerify: true",
+		"Verify: https://www.ecfr.gov", // finding-level link, aligned with review_infra
 		"Unverified (",
 		"quote not found verbatim in",
 		"unrecognized: 164.999(z)",

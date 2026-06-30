@@ -258,8 +258,7 @@ func (s *Server) reviewCode(ctx context.Context, _ *sdk.CallToolRequest, in revi
 	var verified, unverified strings.Builder
 	nVerified, nUnverified := 0, 0
 	for _, f := range in.Findings {
-		concern, ok := code.ConcernByCitation(f.Citation)
-		if !ok {
+		if _, ok := code.ConcernByCitation(f.Citation); !ok {
 			nUnverified++
 			fmt.Fprintf(&unverified, "\n[unrecognized: %s] %s\n  %s\n  Note: not a recognized application-code control. Use one of: %s.\n",
 				f.Citation, f.Location, f.Detail, strings.Join(code.Citations(), ", "))
@@ -273,16 +272,14 @@ func (s *Server) reviewCode(ctx context.Context, _ *sdk.CallToolRequest, in revi
 			entry = &unverified
 		}
 
-		fmt.Fprintf(entry, "\n[%s] %s", f.Citation, f.Location)
-		if control, ok := catalog.ByCitation(f.Citation); ok {
-			fmt.Fprintf(entry, "\n  Concern: %s\n  Control: %s (%s)", concern.Topic, control.Label, control.Designation)
+		fmt.Fprintf(entry, "\n[%s] %s\n", f.Citation, f.Location)
+		if d := strings.TrimSpace(f.Detail); d != "" {
+			fmt.Fprintf(entry, "  Issue: %s\n", d)
 		}
 		if q := strings.TrimSpace(f.Quote); q != "" {
-			fmt.Fprintf(entry, "\n  Quote: %s", q)
+			fmt.Fprintf(entry, "  Quote: %s\n", q)
 		}
-		if d := strings.TrimSpace(f.Detail); d != "" {
-			fmt.Fprintf(entry, "\n  Detail: %s", d)
-		}
+		writeControlAndVerify(entry, f.Citation)
 		if quoteOK {
 			nVerified++
 			sections.addCitation(f.Citation) // ground (show verbatim CFR) only for verified findings
@@ -290,16 +287,15 @@ func (s *Server) reviewCode(ctx context.Context, _ *sdk.CallToolRequest, in revi
 			nUnverified++
 			switch {
 			case f.File == "":
-				fmt.Fprint(entry, "\n  Unverified: no file given to confirm the quote.")
+				fmt.Fprintln(entry, "  Unverified: no file given to confirm the quote.")
 			case !haveFile:
-				fmt.Fprintf(entry, "\n  Unverified: could not read %s.", f.File)
+				fmt.Fprintf(entry, "  Unverified: could not read %s.\n", f.File)
 			case strings.TrimSpace(f.Quote) == "":
-				fmt.Fprintf(entry, "\n  Unverified: no quote given to confirm against %s.", f.File)
+				fmt.Fprintf(entry, "  Unverified: no quote given to confirm against %s.\n", f.File)
 			default:
-				fmt.Fprintf(entry, "\n  Unverified: quote not found verbatim in %s.", f.File)
+				fmt.Fprintf(entry, "  Unverified: quote not found verbatim in %s.\n", f.File)
 			}
 		}
-		fmt.Fprintln(entry)
 	}
 
 	fmt.Fprintf(&b, "%s\n\nReviewed %d code finding(s): %d verified against the source, %d unverified.\n",
@@ -311,7 +307,21 @@ func (s *Server) reviewCode(ctx context.Context, _ *sdk.CallToolRequest, in revi
 		fmt.Fprintf(&b, "\nUnverified (re-read the file and quote the exact text, or drop the finding):\n%s", unverified.String())
 	}
 	s.appendGrounding(ctx, &b, sections.order)
+	b.WriteString("\n" + catalog.BAAReminder + "\n")
 	return text(b.String()), nil, nil
+}
+
+// writeControlAndVerify writes the two lines that end every finding the same way
+// across review_infra and review_code: the control label and designation, then a
+// Verify link to the exact eCFR paragraph. Shared so both tools align and carry
+// the same finding-level citation link the CLI shows.
+func writeControlAndVerify(b *strings.Builder, citation string) {
+	if control, ok := catalog.ByCitation(citation); ok {
+		fmt.Fprintf(b, "  Control: %s (%s)\n", control.Label, control.Designation)
+	}
+	if url := cfr.CitationSourceURL(citation); url != "" {
+		fmt.Fprintf(b, "  Verify: %s\n", url)
+	}
 }
 
 // findingsText formats IaC findings into a cited string: each finding with its
@@ -325,15 +335,18 @@ func (s *Server) findingsText(ctx context.Context, findings []iac.Finding, empty
 	fmt.Fprintf(&b, "%s\n\n%d potential HIPAA Security Rule issue(s):\n", disclaimer, len(findings))
 	sections := newSectionSet()
 	for _, f := range findings {
-		fmt.Fprintf(&b, "\n[%s] %s", f.Citation, f.Resource)
-		if f.Type != "" {
-			fmt.Fprintf(&b, " (%s)", f.Type)
+		subject := f.Resource
+		if f.Resource == iac.TemplateScope {
+			subject = "Account-level"
+		} else if f.Type != "" {
+			subject = f.Resource + " (" + f.Type + ")"
 		}
-		fmt.Fprintf(&b, "\n  Issue: %s\n  Recommendation: %s\n", f.Issue, f.Remediation)
+		fmt.Fprintf(&b, "\n[%s] %s\n  Issue: %s\n", f.Citation, subject, f.Issue)
+		if f.Remediation != "" {
+			fmt.Fprintf(&b, "  Recommendation: %s\n", f.Remediation)
+		}
+		writeControlAndVerify(&b, f.Citation)
 		if control, ok := catalog.ByCitation(f.Citation); ok {
-			fmt.Fprintf(&b, "  Control: %s (%s)\n  AWS: %s\n  Sources: %s\n",
-				control.Label, control.Designation, strings.Join(control.AWSServices, ", "),
-				catalog.FormatSources(control.Sources))
 			sections.add(control.Section)
 		}
 	}
