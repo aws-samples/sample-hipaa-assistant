@@ -16,7 +16,7 @@ func write(t *testing.T, dir, name, content string) string {
 }
 
 const cfnGaps = `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{}}}}`
-const cfnClean = `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{}}}}`
+const cfnClean = `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{"EnableLogFileValidation":true}}}}`
 const tfGaps = "resource \"aws_db_instance\" \"db\" {\n  storage_encrypted = false\n}\n"
 const notIaC = `{"name":"my-package","version":"1.0.0"}`
 

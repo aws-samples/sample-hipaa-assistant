@@ -16,7 +16,7 @@ import (
 
 const (
 	gappyTemplate = `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{}}}}`
-	cleanTemplate = `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{}}}}`
+	cleanTemplate = `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{"EnableLogFileValidation":true}}}}`
 	brokenJSON    = `{"Resorces":{"B":{"Type":"AWS::S3::Bucket"}}}`
 )
 

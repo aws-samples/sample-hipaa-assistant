@@ -103,7 +103,7 @@ func TestScanIaCReturnsCitedFindingsWithRemediation(t *testing.T) {
 func TestScanIaCCleanTemplateReportsNoGaps(t *testing.T) {
 	cs := session(t, fakeRegulations{section: fixtureSection()})
 	text, _ := callText(t, cs, "review_infra", map[string]any{
-		"content": `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{}}}}`,
+		"content": `{"Resources":{"Data":{"Type":"AWS::S3::Bucket","Properties":{"BucketEncryption":{}}},"T":{"Type":"AWS::CloudTrail::Trail","Properties":{"EnableLogFileValidation":true}}}}`,
 	})
 	if !strings.Contains(text, "No potential") {
 		t.Error("expected a clean template to report no gaps")

@@ -284,6 +284,17 @@ var cloudformationRules = []rule{
 		},
 	},
 	{
+		resourceType: "AWS::CloudTrail::Trail",
+		citation:     "164.312(b)",
+		remediation:  "Set EnableLogFileValidation: true so CloudTrail delivers SHA-256 digest files (RSA-signed) you can use to prove audit logs were not altered or deleted after delivery.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["EnableLogFileValidation"]) {
+				return "CloudTrail trail does not enable log file validation; without it you cannot prove the ePHI audit trail was not altered after delivery.", true
+			}
+			return "", false
+		},
+	},
+	{
 		resourceType: "AWS::RDS::DBInstance",
 		citation:     "164.308(a)(7)(ii)(A)",
 		remediation:  "Set BackupRetentionPeriod to a non-zero number of days (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
@@ -579,6 +590,17 @@ var terraformRules = []rule{
 		check: func(r Resource) (string, bool) {
 			if terraformHasOpenIngress(r.Properties) {
 				return "aws_security_group allows ingress from 0.0.0.0/0 or ::/0; restrict network access to ePHI systems.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_cloudtrail",
+		citation:     "164.312(b)",
+		remediation:  "Set enable_log_file_validation = true so CloudTrail delivers SHA-256 digest files (RSA-signed) you can use to prove audit logs were not altered or deleted after delivery.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["enable_log_file_validation"]) {
+				return "aws_cloudtrail does not enable log file validation; without it you cannot prove the ePHI audit trail was not altered after delivery.", true
 			}
 			return "", false
 		},

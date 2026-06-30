@@ -64,6 +64,15 @@ var (
 		Name: "AWS Config: Operational Best Practices for HIPAA Security",
 		URL:  "https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html",
 	}
+	// awsHipaaGenAIArchitecture is AWS's reference architecture for HIPAA-ready
+	// generative AI on AWS. It maps the controls relevant to a clinical GenAI
+	// workload (Bedrock, Bedrock Guardrails, AgentCore, HealthLake, Knowledge
+	// Bases) to specific Security Rule citations, so it is the authoritative
+	// companion for this tool's AI/ML control mappings.
+	awsHipaaGenAIArchitecture = Source{
+		Name: "AWS for Industries: Building a HIPAA-ready generative AI architecture for healthcare on AWS",
+		URL:  "https://aws.amazon.com/blogs/industries/building-a-hipaa-ready-generative-ai-architecture-for-healthcare-on-aws/",
+	}
 )
 
 // Controls returns the curated catalog. Current scope: the parts of the HIPAA
@@ -121,7 +130,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"access control", "authorization", "permissions", "least privilege", "rbac"},
 		AWSServices: []string{"AWS IAM", "AWS IAM Identity Center", "Amazon S3 Block Public Access", "VPC security groups"},
 		Guidance:    "Allow access to ePHI only for authorized identities. On AWS, implement least-privilege IAM roles and policies, manage workforce access with IAM Identity Center, and restrict network and resource exposure.",
-		Sources:     []Source{nist80066, awsHipaaCompliance, awsConfigHipaaPack},
+		Sources:     []Source{nist80066, awsHipaaCompliance, awsConfigHipaaPack, awsHipaaGenAIArchitecture},
 	},
 	{
 		Citation:    "164.312(a)(2)(i)",
@@ -161,7 +170,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"encryption", "encrypt", "at rest", "data at rest", "storage encryption", "kms"},
 		AWSServices: []string{"AWS KMS", "Amazon S3 default encryption", "Amazon EBS encryption", "Amazon RDS encryption", "Amazon DynamoDB encryption"},
 		Guidance:    "Encrypt ePHI at rest. AWS recommends encrypting ePHI at rest using AWS KMS-managed keys, with default encryption enabled across S3, EBS, RDS/Aurora, and DynamoDB.",
-		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible, awsConfigHipaaPack},
+		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible, awsConfigHipaaPack, awsHipaaGenAIArchitecture},
 	},
 	{
 		Citation:    "164.312(b)",
@@ -171,7 +180,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"audit controls", "audit", "logging", "logs", "monitoring", "activity"},
 		AWSServices: []string{"AWS CloudTrail", "Amazon CloudWatch Logs", "AWS Config", "VPC Flow Logs", "Amazon S3 server access logging"},
 		Guidance:    "Record and examine activity in systems that contain ePHI. Enable CloudTrail organization-wide, centralize CloudWatch Logs, track configuration with AWS Config, and retain logs per your policy.",
-		Sources:     []Source{nist80066, awsHipaaCompliance, awsConfigHipaaPack},
+		Sources:     []Source{nist80066, awsHipaaCompliance, awsConfigHipaaPack, awsHipaaGenAIArchitecture},
 	},
 	{
 		Citation:    "164.312(c)(1)",
@@ -181,7 +190,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"integrity", "alteration", "tampering", "improper modification", "destruction"},
 		AWSServices: []string{"Amazon S3 Versioning", "Amazon S3 Object Lock", "AWS Backup", "AWS KMS"},
 		Guidance:    "Protect ePHI from improper alteration or destruction using versioning, immutable storage (S3 Object Lock), backups, and access controls.",
-		Sources:     []Source{nist80066},
+		Sources:     []Source{nist80066, awsHipaaGenAIArchitecture},
 	},
 	{
 		Citation:    "164.312(c)(2)",
@@ -201,7 +210,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"authentication", "mfa", "multi-factor", "identity verification", "login", "sign-in"},
 		AWSServices: []string{"AWS IAM MFA", "AWS IAM Identity Center", "Amazon Cognito"},
 		Guidance:    "Verify that a person or workload is who they claim before granting access. Enforce MFA for human access, federate workforce identity, and use Amazon Cognito for application end-user authentication.",
-		Sources:     []Source{nist80066, awsHipaaCompliance},
+		Sources:     []Source{nist80066, awsHipaaCompliance, awsHipaaGenAIArchitecture},
 	},
 	{
 		Citation:    "164.312(e)(1)",
@@ -211,7 +220,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"transmission security", "in transit", "network", "tls", "data in motion"},
 		AWSServices: []string{"Elastic Load Balancing (TLS policies)", "AWS Certificate Manager", "AWS PrivateLink", "VPC endpoints"},
 		Guidance:    "Guard ePHI against unauthorized access while it travels over a network. Require TLS 1.2 or higher everywhere (for example via load balancer TLS policies) and keep traffic on private paths with VPC endpoints and PrivateLink.",
-		Sources:     []Source{nist80066, awsHipaaCompliance},
+		Sources:     []Source{nist80066, awsHipaaCompliance, awsHipaaGenAIArchitecture},
 	},
 	{
 		Citation:    "164.312(e)(2)(i)",
@@ -231,7 +240,7 @@ var technicalSafeguards = []Control{
 		Topics:      []string{"encryption in transit", "encrypt transit", "tls", "https"},
 		AWSServices: []string{"AWS Certificate Manager", "Elastic Load Balancing (TLS policies)", "Amazon S3 (aws:SecureTransport)", "VPC endpoints"},
 		Guidance:    "Encrypt ePHI in transit whenever appropriate. Terminate TLS 1.2+ with ACM-managed certificates and enforce encryption in transit (for example, deny non-HTTPS access to S3 with aws:SecureTransport).",
-		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible, awsConfigHipaaPack},
+		Sources:     []Source{awsHipaaCompliance, awsHipaaEligible, awsConfigHipaaPack, awsHipaaGenAIArchitecture},
 	},
 }
 
@@ -299,6 +308,6 @@ var administrativeSafeguards = []Control{
 		Topics:      []string{"business associate", "baa", "hipaa eligible", "eligible service", "eligible services", "satisfactory assurances", "covered service"},
 		AWSServices: []string{"AWS Artifact (AWS BAA)", "AWS HIPAA Eligible Services Reference"},
 		Guidance:    "A covered entity may let a business associate handle ePHI only with satisfactory assurances (a BAA). On AWS this means accepting the AWS Business Associate Addendum and using only services on the AWS HIPAA Eligible Services Reference for ePHI; a service that is not HIPAA-eligible must not store, process, or transmit ePHI.",
-		Sources:     []Source{awsHipaaEligible, awsHipaaCompliance},
+		Sources:     []Source{awsHipaaEligible, awsHipaaCompliance, awsHipaaGenAIArchitecture},
 	},
 }

@@ -64,6 +64,7 @@ func TestCloudFormationRules(t *testing.T) {
 		{"Aurora unencrypted and backups off", "AWS::RDS::DBCluster", `{"BackupRetentionPeriod": 0}`, []string{"164.312(a)(2)(iv)", "164.308(a)(7)(ii)(A)"}},
 		{"Neptune unencrypted and backups off", "AWS::Neptune::DBCluster", `{"BackupRetentionPeriod": 0}`, []string{"164.312(a)(2)(iv)", "164.308(a)(7)(ii)(A)"}},
 		{"MemoryDB no CMK and TLS off", "AWS::MemoryDB::Cluster", `{"TLSEnabled": false}`, []string{"164.312(a)(2)(iv)", "164.312(e)(2)(ii)"}},
+		{"CloudTrail no log file validation", "AWS::CloudTrail::Trail", `{}`, []string{"164.312(b)"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -122,6 +123,7 @@ func TestTerraformRules(t *testing.T) {
 		{"aws_memorydb_cluster no CMK and TLS off", `resource "aws_memorydb_cluster" "r" {
   tls_enabled = false
 }`, []string{"164.312(a)(2)(iv)", "164.312(e)(2)(ii)"}},
+		{"aws_cloudtrail no log file validation", `resource "aws_cloudtrail" "r" {}`, []string{"164.312(b)"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -163,7 +165,7 @@ const cleanCloudFormation = `{
     "Aurora":   {"Type": "AWS::RDS::DBCluster", "Properties": {"StorageEncrypted": true, "BackupRetentionPeriod": 7}},
     "Graph":    {"Type": "AWS::Neptune::DBCluster", "Properties": {"StorageEncrypted": true, "BackupRetentionPeriod": 7}},
     "Cache":    {"Type": "AWS::MemoryDB::Cluster", "Properties": {"KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc", "TLSEnabled": true}},
-    "Trail":    {"Type": "AWS::CloudTrail::Trail", "Properties": {}}
+    "Trail":    {"Type": "AWS::CloudTrail::Trail", "Properties": {"EnableLogFileValidation": true}}
   }
 }`
 
@@ -233,7 +235,8 @@ resource "aws_memorydb_cluster" "cache" {
   tls_enabled = true
 }
 resource "aws_cloudtrail" "trail" {
-  name = "main"
+  name                       = "main"
+  enable_log_file_validation = true
 }
 `
 
@@ -429,6 +432,21 @@ func TestAbsentMemoryDBTLSNotFlagged(t *testing.T) {
 		if f.Citation == "164.312(e)(2)(ii)" {
 			t.Errorf("absent TLSEnabled (defaults true) should not be flagged, got %+v", f)
 		}
+	}
+}
+
+// The account-level presence check and the per-trail log-file-validation rule
+// are complementary: a trail that exists but disables validation must raise the
+// resource-level 164.312(b) finding on the trail, and must NOT also raise the
+// account-level "no trail" finding (a trail does exist).
+func TestCloudTrailValidationComplementsPresenceCheck(t *testing.T) {
+	const cfn = `{"Resources":{"Trail":{"Type":"AWS::CloudTrail::Trail","Properties":{"EnableLogFileValidation":false}}}}`
+	byResource := citationsByResource(scanCFN(t, cfn))
+	if !contains(byResource["Trail"], "164.312(b)") {
+		t.Errorf("trail with validation off should raise a resource-level audit finding, got %v", byResource["Trail"])
+	}
+	if contains(byResource["(template)"], "164.312(b)") {
+		t.Errorf("a trail exists, so the account-level audit finding must not fire, got %v", byResource["(template)"])
 	}
 }
 
