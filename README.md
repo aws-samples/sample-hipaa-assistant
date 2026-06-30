@@ -124,12 +124,13 @@ hipaa-assistant review-infra path/to/your/infra --fail-on-findings
 ```
 
 Install it in CI the way you install any Go tool (for example a `go install ...@latest` step), then run the
-command above. Add `--json` for machine-readable findings to pipe into other tooling.
+command above. Add `--json` for machine-readable findings to pipe into other tooling, or `--out
+results.sarif` to emit SARIF 2.1.0 for code-scanning dashboards and AWS Security Hub.
 
 ### Write a shareable report
 
 ```sh
-hipaa-assistant review-infra path/to/your/infra --out report.html   # .html, .md, or .csv
+hipaa-assistant review-infra path/to/your/infra --out report.html   # .html, .md, .csv, or .sarif
 ```
 
 ### Review application code from the CLI (Amazon Bedrock)
