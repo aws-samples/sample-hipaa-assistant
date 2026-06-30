@@ -30,6 +30,7 @@ type Item struct {
 	Citation    string
 	Issue       string
 	Remediation string
+	File        string // source file path when known (used by SARIF); "" for account-level or in-memory scans
 }
 
 // ItemsFrom flattens scan results into report items, the single mapping shared
@@ -51,10 +52,20 @@ func ItemsFrom(results []scan.Result) []Item {
 					source += " (" + f.Type + ")"
 				}
 			}
-			items = append(items, Item{Source: source, Citation: f.Citation, Issue: f.Issue, Remediation: f.Remediation})
+			items = append(items, Item{Source: source, Citation: f.Citation, Issue: f.Issue, Remediation: f.Remediation, File: fileOf(r.Path)})
 		}
 	}
 	return items
+}
+
+// fileOf returns a result's source file path for structured output (SARIF),
+// blanking the synthetic account-level path and the empty in-memory path so
+// only real files become artifact locations.
+func fileOf(path string) string {
+	if path == "" || path == scan.AccountScope {
+		return ""
+	}
+	return path
 }
 
 // reportColumns is the single source of the report's column headers and order.

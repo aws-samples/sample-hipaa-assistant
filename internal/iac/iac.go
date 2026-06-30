@@ -10,6 +10,7 @@
 package iac
 
 import (
+	"encoding/json"
 	"strings"
 )
 
@@ -290,6 +291,138 @@ var cloudformationRules = []rule{
 		check: func(r Resource) (string, bool) {
 			if !isTrue(r.Properties["EnableLogFileValidation"]) {
 				return "CloudTrail trail does not enable log file validation; without it you cannot prove the ePHI audit trail was not altered after delivery.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::CloudTrail::Trail",
+		citation:     "164.312(b)",
+		remediation:  "Set IsMultiRegionTrail: true so activity in every Region is recorded; a single-Region trail can miss ePHI access that occurs elsewhere.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["IsMultiRegionTrail"]) {
+				return "CloudTrail trail is not multi-region; audit controls may miss ePHI access in other Regions.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::CloudTrail::Trail",
+		citation:     "164.312(b)",
+		remediation:  "Set CloudWatchLogsLogGroupArn (with CloudWatchLogsRoleArn) so the audit trail streams to CloudWatch Logs, where it can be monitored, alarmed on, and reviewed.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["CloudWatchLogsLogGroupArn"]) {
+				return "CloudTrail trail is not integrated with CloudWatch Logs; review of ePHI system activity is harder without it.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::CloudTrail::Trail",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set KMSKeyId to a customer-managed KMS key so the audit log (which can itself contain ePHI references) is encrypted at rest under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["KMSKeyId"]) {
+				return "CloudTrail trail sets no customer-managed KMSKeyId; log files use SSE-S3 by default. Consider a customer-managed key for the audit log.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::EFS::FileSystem",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set Encrypted: true (with a KmsKeyId) so ePHI on the file system is encrypted at rest.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["Encrypted"]) {
+				return "EFS file system does not set Encrypted=true; encrypt ePHI at rest.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::FSx::FileSystem",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set KmsKeyId to a customer-managed KMS key. FSx encrypts at rest with an AWS-managed key by default; a customer-managed key gives you key control, rotation, and audit for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["KmsKeyId"]) {
+				return "FSx file system sets no customer-managed KmsKeyId; data uses an AWS-managed key by default. Consider a customer-managed key for ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::Logs::LogGroup",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set KmsKeyId to a customer-managed KMS key so log data (which can contain ePHI references) is encrypted at rest under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["KmsKeyId"]) {
+				return "CloudWatch Logs log group sets no KmsKeyId; log content is not encrypted with a customer-managed key. Consider one if logs may contain ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::S3::Bucket",
+		citation:     "164.312(a)(1)",
+		remediation:  "Remove the public AccessControl and add a PublicAccessBlockConfiguration with all four settings true, so the bucket holding ePHI is not exposed publicly.",
+		check: func(r Resource) (string, bool) {
+			if cfnS3Public(r.Properties) {
+				return "S3 bucket is publicly accessible (public AccessControl or a disabled public-access block); do not expose ePHI to public access.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::S3::Bucket",
+		citation:     "164.312(c)(2)",
+		remediation:  "Add a VersioningConfiguration with Status: Enabled so prior versions of ePHI objects are retained, helping detect and recover from improper alteration.",
+		check: func(r Resource) (string, bool) {
+			if !cfnNested(r.Properties, "VersioningConfiguration", "Status", func(v any) bool { return equalsFold(v, "Enabled") }) {
+				return "S3 bucket does not enable versioning; versioning helps corroborate that ePHI has not been altered or destroyed without authorization.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::Lambda::Url",
+		citation:     "164.312(a)(1)",
+		remediation:  "Set AuthType: AWS_IAM so the function URL requires authenticated, authorized callers instead of being open to the public internet.",
+		check: func(r Resource) (string, bool) {
+			if equalsFold(r.Properties["AuthType"], "NONE") {
+				return "Lambda function URL uses AuthType NONE (public, unauthenticated); do not expose ePHI processing to anonymous callers.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::IAM::Policy",
+		citation:     "164.312(a)(1)",
+		remediation:  "Scope the policy to specific actions and resources. A statement allowing Action \"*\" on Resource \"*\" grants unrestricted access, violating least privilege for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if iamWildcardAllow(r.Properties["PolicyDocument"]) {
+				return "IAM policy allows Action \"*\" on Resource \"*\" (full administrative access); apply least privilege for systems handling ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::IAM::ManagedPolicy",
+		citation:     "164.312(a)(1)",
+		remediation:  "Scope the policy to specific actions and resources. A statement allowing Action \"*\" on Resource \"*\" grants unrestricted access, violating least privilege for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if iamWildcardAllow(r.Properties["PolicyDocument"]) {
+				return "IAM managed policy allows Action \"*\" on Resource \"*\" (full administrative access); apply least privilege for systems handling ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "AWS::IAM::Role",
+		citation:     "164.312(a)(1)",
+		remediation:  "Replace AdministratorAccess and Action \"*\"/Resource \"*\" grants with least-privilege policies scoped to the role's actual needs.",
+		check: func(r Resource) (string, bool) {
+			if cfnRoleOverPrivileged(r.Properties) {
+				return "IAM role grants administrative access (AdministratorAccess or Action \"*\" on Resource \"*\"); apply least privilege for systems handling ePHI.", true
 			}
 			return "", false
 		},
@@ -606,6 +739,153 @@ var terraformRules = []rule{
 		},
 	},
 	{
+		resourceType: "aws_cloudtrail",
+		citation:     "164.312(b)",
+		remediation:  "Set is_multi_region_trail = true so activity in every Region is recorded; a single-Region trail can miss ePHI access that occurs elsewhere.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["is_multi_region_trail"]) {
+				return "aws_cloudtrail is not multi-region; audit controls may miss ePHI access in other Regions.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_cloudtrail",
+		citation:     "164.312(b)",
+		remediation:  "Set cloud_watch_logs_group_arn (with cloud_watch_logs_role_arn) so the audit trail streams to CloudWatch Logs, where it can be monitored, alarmed on, and reviewed.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["cloud_watch_logs_group_arn"]) {
+				return "aws_cloudtrail is not integrated with CloudWatch Logs; review of ePHI system activity is harder without it.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_cloudtrail",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_id to a customer-managed KMS key so the audit log (which can itself contain ePHI references) is encrypted at rest under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["kms_key_id"]) {
+				return "aws_cloudtrail sets no customer-managed kms_key_id; log files use SSE-S3 by default. Consider a customer-managed key for the audit log.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_efs_file_system",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set encrypted = true (with a kms_key_id) so ePHI on the file system is encrypted at rest.",
+		check: func(r Resource) (string, bool) {
+			if !isTrue(r.Properties["encrypted"]) {
+				return "aws_efs_file_system does not set encrypted = true; encrypt ePHI at rest.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_cloudwatch_log_group",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_id to a customer-managed KMS key so log data (which can contain ePHI references) is encrypted at rest under a key you control.",
+		check: func(r Resource) (string, bool) {
+			if !hasString(r.Properties["kms_key_id"]) {
+				return "aws_cloudwatch_log_group sets no kms_key_id; log content is not encrypted with a customer-managed key. Consider one if logs may contain ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_lambda_function_url",
+		citation:     "164.312(a)(1)",
+		remediation:  "Set authorization_type = \"AWS_IAM\" so the function URL requires authenticated, authorized callers instead of being open to the public internet.",
+		check: func(r Resource) (string, bool) {
+			if equalsFold(r.Properties["authorization_type"], "NONE") {
+				return "aws_lambda_function_url uses authorization_type NONE (public, unauthenticated); do not expose ePHI processing to anonymous callers.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_iam_policy",
+		citation:     "164.312(a)(1)",
+		remediation:  "Scope the policy to specific actions and resources. A statement allowing Action \"*\" on Resource \"*\" grants unrestricted access, violating least privilege for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if iamWildcardAllowJSON(r.Properties["policy"]) {
+				return "aws_iam_policy allows Action \"*\" on Resource \"*\" (full administrative access); apply least privilege for systems handling ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_iam_role_policy",
+		citation:     "164.312(a)(1)",
+		remediation:  "Scope the policy to specific actions and resources. A statement allowing Action \"*\" on Resource \"*\" grants unrestricted access, violating least privilege for ePHI.",
+		check: func(r Resource) (string, bool) {
+			if iamWildcardAllowJSON(r.Properties["policy"]) {
+				return "aws_iam_role_policy allows Action \"*\" on Resource \"*\" (full administrative access); apply least privilege for systems handling ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_iam_role_policy_attachment",
+		citation:     "164.312(a)(1)",
+		remediation:  "Attach a least-privilege policy instead of AdministratorAccess for any role that touches ePHI.",
+		check: func(r Resource) (string, bool) {
+			if arn, ok := r.Properties["policy_arn"].(string); ok && strings.HasSuffix(arn, "/AdministratorAccess") {
+				return "aws_iam_role_policy_attachment attaches AdministratorAccess (full administrative access); apply least privilege for systems handling ePHI.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_s3_bucket_public_access_block",
+		citation:     "164.312(a)(1)",
+		remediation:  "Set block_public_acls, ignore_public_acls, block_public_policy, and restrict_public_buckets all to true so the bucket holding ePHI is not exposed publicly.",
+		check: func(r Resource) (string, bool) {
+			for _, k := range []string{"block_public_acls", "ignore_public_acls", "block_public_policy", "restrict_public_buckets"} {
+				if v, ok := r.Properties[k]; ok && !isTrue(v) {
+					return "aws_s3_bucket_public_access_block disables a public-access protection; do not expose ePHI to public access.", true
+				}
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_s3_bucket_versioning",
+		citation:     "164.312(c)(2)",
+		remediation:  "Set versioning_configuration { status = \"Enabled\" } so prior versions of ePHI objects are retained, helping detect and recover from improper alteration.",
+		check: func(r Resource) (string, bool) {
+			if !terraformNested(r.Properties, "versioning_configuration", "status", func(v any) bool { return equalsFold(v, "Enabled") }) {
+				return "aws_s3_bucket_versioning does not set status = \"Enabled\"; versioning helps corroborate that ePHI has not been altered or destroyed without authorization.", true
+			}
+			return "", false
+		},
+	},
+	{
+		resourceType: "aws_fsx_lustre_file_system",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_id to a customer-managed KMS key so ePHI on the file system is encrypted under a key you control.",
+		check:        fsxKMSCheck,
+	},
+	{
+		resourceType: "aws_fsx_windows_file_system",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_id to a customer-managed KMS key so ePHI on the file system is encrypted under a key you control.",
+		check:        fsxKMSCheck,
+	},
+	{
+		resourceType: "aws_fsx_ontap_file_system",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_id to a customer-managed KMS key so ePHI on the file system is encrypted under a key you control.",
+		check:        fsxKMSCheck,
+	},
+	{
+		resourceType: "aws_fsx_openzfs_file_system",
+		citation:     "164.312(a)(2)(iv)",
+		remediation:  "Set kms_key_id to a customer-managed KMS key so ePHI on the file system is encrypted under a key you control.",
+		check:        fsxKMSCheck,
+	},
+	{
 		resourceType: "aws_db_instance",
 		citation:     "164.308(a)(7)(ii)(A)",
 		remediation:  "Set backup_retention_period to a non-zero number of days (and consider AWS Backup) so retrievable copies of ePHI exist. Data backup is a Required implementation specification.",
@@ -920,6 +1200,129 @@ func cidrListContains(v any, target string) bool {
 	for _, entry := range list {
 		if cidr, _ := entry.(string); cidr == target {
 			return true
+		}
+	}
+	return false
+}
+
+// fsxKMSCheck flags an FSx file system that sets no customer-managed kms_key_id.
+// Shared across the FSx Terraform resource types (Lustre, Windows, ONTAP,
+// OpenZFS), which differ in name but share the same encryption attribute.
+func fsxKMSCheck(r Resource) (string, bool) {
+	if !hasString(r.Properties["kms_key_id"]) {
+		return "FSx file system sets no customer-managed kms_key_id; data uses an AWS-managed key by default. Consider a customer-managed key for ePHI.", true
+	}
+	return "", false
+}
+
+// publicACLs are the canned S3 ACLs that grant access beyond the bucket owner.
+// AuthenticatedRead grants to any authenticated AWS principal (any account), so
+// it is treated as public for ePHI purposes.
+var publicACLs = map[string]bool{
+	"publicread": true, "publicreadwrite": true, "authenticatedread": true,
+}
+
+// cfnS3Public reports whether a CloudFormation S3 bucket is exposed publicly by
+// an explicit signal: a public canned AccessControl, or a
+// PublicAccessBlockConfiguration that turns off one of its four protections.
+// Absence of a public-access block is NOT treated as public, since account-level
+// Block Public Access may apply; only an explicit opt-out is flagged, keeping
+// false positives low.
+func cfnS3Public(properties map[string]any) bool {
+	if acl, ok := properties["AccessControl"].(string); ok && publicACLs[strings.ToLower(strings.ReplaceAll(acl, " ", ""))] {
+		return true
+	}
+	if pab, ok := properties["PublicAccessBlockConfiguration"].(map[string]any); ok {
+		for _, k := range []string{"BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"} {
+			if v, set := pab[k]; set && !isTrue(v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// iamValueHasStar reports whether an IAM Action/Resource value is, or contains,
+// the bare "*" wildcard. The value may be a single string or a list.
+func iamValueHasStar(v any) bool {
+	switch t := v.(type) {
+	case string:
+		return t == "*"
+	case []any:
+		for _, e := range t {
+			if s, ok := e.(string); ok && s == "*" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// iamWildcardAllow reports whether an IAM policy document has an Allow statement
+// granting Action "*" on Resource "*" (full administrative access). The
+// Statement field may be a single object or an array. Only the both-wildcards
+// case is flagged, the textbook over-privileged grant, so a scoped wildcard
+// (for example Action "s3:*" or a specific Resource) does not raise noise.
+func iamWildcardAllow(document any) bool {
+	doc, ok := document.(map[string]any)
+	if !ok {
+		return false
+	}
+	var statements []any
+	switch s := doc["Statement"].(type) {
+	case []any:
+		statements = s
+	case map[string]any:
+		statements = []any{s}
+	default:
+		return false
+	}
+	for _, entry := range statements {
+		stmt, ok := entry.(map[string]any)
+		if !ok {
+			continue
+		}
+		if effect, _ := stmt["Effect"].(string); !strings.EqualFold(effect, "Allow") {
+			continue
+		}
+		if iamValueHasStar(stmt["Action"]) && iamValueHasStar(stmt["Resource"]) {
+			return true
+		}
+	}
+	return false
+}
+
+// iamWildcardAllowJSON applies iamWildcardAllow to a policy carried as a JSON
+// string (the Terraform `policy` attribute). A non-string or unparseable value
+// yields no finding, so only a literal, parseable over-privileged policy flags.
+func iamWildcardAllowJSON(v any) bool {
+	s, ok := v.(string)
+	if !ok || strings.TrimSpace(s) == "" {
+		return false
+	}
+	var doc map[string]any
+	if json.Unmarshal([]byte(s), &doc) != nil {
+		return false
+	}
+	return iamWildcardAllow(doc)
+}
+
+// cfnRoleOverPrivileged reports whether a CloudFormation IAM role grants
+// administrative access: an attached AdministratorAccess managed policy, or an
+// inline policy whose document allows Action "*" on Resource "*".
+func cfnRoleOverPrivileged(properties map[string]any) bool {
+	if arns, ok := properties["ManagedPolicyArns"].([]any); ok {
+		for _, a := range arns {
+			if arn, ok := a.(string); ok && strings.HasSuffix(arn, "/AdministratorAccess") {
+				return true
+			}
+		}
+	}
+	if policies, ok := properties["Policies"].([]any); ok {
+		for _, p := range policies {
+			if policy, ok := p.(map[string]any); ok && iamWildcardAllow(policy["PolicyDocument"]) {
+				return true
+			}
 		}
 	}
 	return false

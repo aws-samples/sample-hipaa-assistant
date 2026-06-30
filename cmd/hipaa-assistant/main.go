@@ -89,13 +89,13 @@ Guidance only. Not legal advice; does not guarantee HIPAA compliance.
 `
 
 const (
-	reviewInfraUsage = "hipaa-assistant review-infra [--json] [--out report.html|md|csv] [--fail-on-findings] [<file|dir>...]   (default: current directory)"
-	reviewCodeUsage  = "hipaa-assistant review-code [--model M] [--region R] [--json] [--out report.html|md|csv] [--fail-on-findings] [<file|dir>...]   (default: current directory)"
-	reportUsage      = "hipaa-assistant report [--format html|md|csv] [--out file] [findings.json...]   (merges JSON from stdin or files)"
+	reviewInfraUsage = "hipaa-assistant review-infra [--json] [--out report.html|md|csv|sarif] [--fail-on-findings] [<file|dir>...]   (default: current directory)"
+	reviewCodeUsage  = "hipaa-assistant review-code [--model M] [--region R] [--json] [--out report.html|md|csv|sarif] [--fail-on-findings] [<file|dir>...]   (default: current directory)"
+	reportUsage      = "hipaa-assistant report [--format html|md|csv|sarif] [--out file] [findings.json...]   (merges JSON from stdin or files)"
 	installMCPUsage  = "hipaa-assistant install-mcp [--kiro] [--claude]   (writes the MCP client config; prints it if no target given)"
 )
 
-const outFlagHelp = "write an html, md, or csv report to this file (format from the extension)"
+const outFlagHelp = "write an html, md, csv, or sarif report to this file (format from the extension)"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -220,6 +220,8 @@ func reportFormatFromExt(path string) (string, bool) {
 		return "md", true
 	case ".csv":
 		return "csv", true
+	case ".sarif":
+		return "sarif", true
 	}
 	return "", false
 }
@@ -234,8 +236,10 @@ func renderReport(items []report.Item, format string) (string, error) {
 		return report.Markdown(items)
 	case "csv":
 		return report.CSV(items)
+	case "sarif":
+		return report.SARIF(items)
 	}
-	return "", fmt.Errorf("unknown report format %q (use html, md, or csv)", format)
+	return "", fmt.Errorf("unknown report format %q (use html, md, csv, or sarif)", format)
 }
 
 // writeDocument renders items as the report format implied by outPath's
@@ -244,7 +248,7 @@ func renderReport(items []report.Item, format string) (string, error) {
 func writeDocument(items []report.Item, outPath string) int {
 	format, ok := reportFormatFromExt(outPath)
 	if !ok {
-		fmt.Fprintf(os.Stderr, "hipaa-assistant: unsupported --out extension %q; use .html, .md, or .csv\n", filepath.Ext(outPath))
+		fmt.Fprintf(os.Stderr, "hipaa-assistant: unsupported --out extension %q; use .html, .md, .csv, or .sarif\n", filepath.Ext(outPath))
 		return 2
 	}
 	doc, err := renderReport(items, format)
@@ -641,7 +645,7 @@ func writeMCPConfig(path string, server map[string]any) int {
 // one renderer here.
 func runReport(args []string) int {
 	flags := flag.NewFlagSet("report", flag.ContinueOnError)
-	format := flags.String("format", "html", "stdout report format when --out is not used: html, md, or csv")
+	format := flags.String("format", "html", "stdout report format when --out is not used: html, md, csv, or sarif")
 	outPath := flags.String("out", "", outFlagHelp)
 	if helpRequested(args) {
 		showHelp(flags, reportUsage)

@@ -2,6 +2,7 @@ package iac
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -65,6 +66,18 @@ func TestCloudFormationRules(t *testing.T) {
 		{"Neptune unencrypted and backups off", "AWS::Neptune::DBCluster", `{"BackupRetentionPeriod": 0}`, []string{"164.312(a)(2)(iv)", "164.308(a)(7)(ii)(A)"}},
 		{"MemoryDB no CMK and TLS off", "AWS::MemoryDB::Cluster", `{"TLSEnabled": false}`, []string{"164.312(a)(2)(iv)", "164.312(e)(2)(ii)"}},
 		{"CloudTrail no log file validation", "AWS::CloudTrail::Trail", `{}`, []string{"164.312(b)"}},
+		{"CloudTrail no KMS key", "AWS::CloudTrail::Trail", `{"EnableLogFileValidation": true, "IsMultiRegionTrail": true, "CloudWatchLogsLogGroupArn": "arn:x"}`, []string{"164.312(a)(2)(iv)"}},
+		{"EFS unencrypted", "AWS::EFS::FileSystem", `{}`, []string{"164.312(a)(2)(iv)"}},
+		{"FSx no CMK", "AWS::FSx::FileSystem", `{}`, []string{"164.312(a)(2)(iv)"}},
+		{"Logs group no CMK", "AWS::Logs::LogGroup", `{}`, []string{"164.312(a)(2)(iv)"}},
+		{"S3 public ACL", "AWS::S3::Bucket", `{"BucketEncryption": {}, "VersioningConfiguration": {"Status": "Enabled"}, "AccessControl": "PublicRead"}`, []string{"164.312(a)(1)"}},
+		{"S3 public-access block disabled", "AWS::S3::Bucket", `{"BucketEncryption": {}, "VersioningConfiguration": {"Status": "Enabled"}, "PublicAccessBlockConfiguration": {"BlockPublicAcls": false}}`, []string{"164.312(a)(1)"}},
+		{"S3 no versioning", "AWS::S3::Bucket", `{"BucketEncryption": {}}`, []string{"164.312(c)(2)"}},
+		{"Lambda public URL", "AWS::Lambda::Url", `{"AuthType": "NONE"}`, []string{"164.312(a)(1)"}},
+		{"IAM policy wildcard", "AWS::IAM::Policy", `{"PolicyDocument": {"Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}]}}`, []string{"164.312(a)(1)"}},
+		{"IAM managed policy wildcard", "AWS::IAM::ManagedPolicy", `{"PolicyDocument": {"Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}]}}`, []string{"164.312(a)(1)"}},
+		{"IAM role admin attached", "AWS::IAM::Role", `{"ManagedPolicyArns": ["arn:aws:iam::aws:policy/AdministratorAccess"]}`, []string{"164.312(a)(1)"}},
+		{"IAM role inline wildcard", "AWS::IAM::Role", `{"Policies": [{"PolicyName": "p", "PolicyDocument": {"Statement": [{"Effect": "Allow", "Action": "*", "Resource": "*"}]}}]}`, []string{"164.312(a)(1)"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -124,6 +137,31 @@ func TestTerraformRules(t *testing.T) {
   tls_enabled = false
 }`, []string{"164.312(a)(2)(iv)", "164.312(e)(2)(ii)"}},
 		{"aws_cloudtrail no log file validation", `resource "aws_cloudtrail" "r" {}`, []string{"164.312(b)"}},
+		{"aws_cloudtrail no KMS key", `resource "aws_cloudtrail" "r" {
+  enable_log_file_validation = true
+  is_multi_region_trail      = true
+  cloud_watch_logs_group_arn = "arn:x"
+}`, []string{"164.312(a)(2)(iv)"}},
+		{"aws_efs_file_system unencrypted", `resource "aws_efs_file_system" "r" {}`, []string{"164.312(a)(2)(iv)"}},
+		{"aws_cloudwatch_log_group no CMK", `resource "aws_cloudwatch_log_group" "r" {}`, []string{"164.312(a)(2)(iv)"}},
+		{"aws_fsx_lustre_file_system no CMK", `resource "aws_fsx_lustre_file_system" "r" {}`, []string{"164.312(a)(2)(iv)"}},
+		{"aws_lambda_function_url public", `resource "aws_lambda_function_url" "r" {
+  authorization_type = "NONE"
+}`, []string{"164.312(a)(1)"}},
+		{"aws_iam_policy wildcard", `resource "aws_iam_policy" "r" {
+  policy = "{\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"*\",\"Resource\":\"*\"}]}"
+}`, []string{"164.312(a)(1)"}},
+		{"aws_iam_role_policy_attachment admin", `resource "aws_iam_role_policy_attachment" "r" {
+  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}`, []string{"164.312(a)(1)"}},
+		{"aws_s3_bucket_public_access_block disabled", `resource "aws_s3_bucket_public_access_block" "r" {
+  block_public_acls = false
+}`, []string{"164.312(a)(1)"}},
+		{"aws_s3_bucket_versioning not enabled", `resource "aws_s3_bucket_versioning" "r" {
+  versioning_configuration {
+    status = "Suspended"
+  }
+}`, []string{"164.312(c)(2)"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -146,7 +184,7 @@ func TestTerraformRules(t *testing.T) {
 // guard across all CloudFormation rules).
 const cleanCloudFormation = `{
   "Resources": {
-    "Bucket":   {"Type": "AWS::S3::Bucket", "Properties": {"BucketEncryption": {}}},
+    "Bucket":   {"Type": "AWS::S3::Bucket", "Properties": {"BucketEncryption": {}, "VersioningConfiguration": {"Status": "Enabled"}}},
     "Db":       {"Type": "AWS::RDS::DBInstance", "Properties": {"StorageEncrypted": true, "PubliclyAccessible": false, "BackupRetentionPeriod": 7}},
     "Vol":      {"Type": "AWS::EC2::Volume", "Properties": {"Encrypted": true}},
     "Table":    {"Type": "AWS::DynamoDB::Table", "Properties": {"PointInTimeRecoverySpecification": {"PointInTimeRecoveryEnabled": true}}},
@@ -165,7 +203,13 @@ const cleanCloudFormation = `{
     "Aurora":   {"Type": "AWS::RDS::DBCluster", "Properties": {"StorageEncrypted": true, "BackupRetentionPeriod": 7}},
     "Graph":    {"Type": "AWS::Neptune::DBCluster", "Properties": {"StorageEncrypted": true, "BackupRetentionPeriod": 7}},
     "Cache":    {"Type": "AWS::MemoryDB::Cluster", "Properties": {"KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc", "TLSEnabled": true}},
-    "Trail":    {"Type": "AWS::CloudTrail::Trail", "Properties": {"EnableLogFileValidation": true}}
+    "Efs":      {"Type": "AWS::EFS::FileSystem", "Properties": {"Encrypted": true}},
+    "Fsx":      {"Type": "AWS::FSx::FileSystem", "Properties": {"KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"}},
+    "LogGrp":   {"Type": "AWS::Logs::LogGroup", "Properties": {"KmsKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"}},
+    "Url":      {"Type": "AWS::Lambda::Url", "Properties": {"AuthType": "AWS_IAM"}},
+    "Policy":   {"Type": "AWS::IAM::Policy", "Properties": {"PolicyDocument": {"Statement": [{"Effect": "Allow", "Action": "s3:GetObject", "Resource": "arn:aws:s3:::b/*"}]}}},
+    "Role":     {"Type": "AWS::IAM::Role", "Properties": {"ManagedPolicyArns": ["arn:aws:iam::aws:policy/ReadOnlyAccess"]}},
+    "Trail":    {"Type": "AWS::CloudTrail::Trail", "Properties": {"EnableLogFileValidation": true, "IsMultiRegionTrail": true, "CloudWatchLogsLogGroupArn": "arn:aws:logs:us-east-1:111122223333:log-group:t", "KMSKeyId": "arn:aws:kms:us-east-1:111122223333:key/abc"}}
   }
 }`
 
@@ -234,9 +278,41 @@ resource "aws_memorydb_cluster" "cache" {
   kms_key_arn = "arn:aws:kms:us-east-1:111122223333:key/abc"
   tls_enabled = true
 }
+resource "aws_efs_file_system" "efs" {
+  encrypted = true
+}
+resource "aws_cloudwatch_log_group" "lg" {
+  kms_key_id = "arn:aws:kms:us-east-1:111122223333:key/abc"
+}
+resource "aws_fsx_lustre_file_system" "fsx" {
+  kms_key_id = "arn:aws:kms:us-east-1:111122223333:key/abc"
+}
+resource "aws_lambda_function_url" "url" {
+  authorization_type = "AWS_IAM"
+}
+resource "aws_iam_policy" "pol" {
+  policy = "{\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::b/*\"}]}"
+}
+resource "aws_iam_role_policy_attachment" "att" {
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+resource "aws_s3_bucket_public_access_block" "pab" {
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy      = true
+  restrict_public_buckets = true
+}
+resource "aws_s3_bucket_versioning" "ver" {
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
 resource "aws_cloudtrail" "trail" {
   name                       = "main"
   enable_log_file_validation = true
+  is_multi_region_trail      = true
+  cloud_watch_logs_group_arn = "arn:aws:logs:us-east-1:111122223333:log-group:t"
+  kms_key_id                 = "arn:aws:kms:us-east-1:111122223333:key/abc"
 }
 `
 
@@ -447,6 +523,32 @@ func TestCloudTrailValidationComplementsPresenceCheck(t *testing.T) {
 	}
 	if contains(byResource["(template)"], "164.312(b)") {
 		t.Errorf("a trail exists, so the account-level audit finding must not fire, got %v", byResource["(template)"])
+	}
+}
+
+// The three 164.312(b) CloudTrail rules share a citation, so this asserts each
+// distinct audit-depth gap (validation, multi-region, CloudWatch Logs) produces
+// its own finding, plus the (a)(2)(iv) KMS gap, on a bare trail.
+func TestCloudTrailAuditDepthRules(t *testing.T) {
+	const cfn = `{"Resources":{"Trail":{"Type":"AWS::CloudTrail::Trail","Properties":{}}}}`
+	var issues []string
+	for _, f := range scanCFN(t, cfn) {
+		if f.Resource == "Trail" {
+			issues = append(issues, f.Issue)
+		}
+	}
+	wantSubstr := []string{"log file validation", "not multi-region", "CloudWatch Logs", "no customer-managed KMSKeyId"}
+	for _, w := range wantSubstr {
+		found := false
+		for _, is := range issues {
+			if strings.Contains(is, w) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("expected a CloudTrail finding mentioning %q; got %v", w, issues)
+		}
 	}
 }
 
