@@ -617,7 +617,7 @@ func writeMCPConfig(path string, server map[string]any) int {
 	}
 	servers["hipaa-assistant"] = server
 
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fail(err)
 	}
 	out, err := json.MarshalIndent(config, "", "  ")
