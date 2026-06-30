@@ -617,6 +617,9 @@ func writeMCPConfig(path string, server map[string]any) int {
 	}
 	servers["hipaa-assistant"] = server
 
+	// A directory needs its owner traverse (execute) bit, so a <=0600 mode is
+	// unusable; 0700 keeps the config dir owner-only.
+	// nosemgrep: incorrect-default-permission
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fail(err)
 	}
