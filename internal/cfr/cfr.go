@@ -153,7 +153,7 @@ func readFreshIssueDate(path string, ttl time.Duration) (string, bool) {
 // writeIssueDate caches the latest issue date (best effort).
 func writeIssueDate(path, date string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-		_ = os.WriteFile(path, []byte(date), 0o644)
+		_ = os.WriteFile(path, []byte(date), 0o600)
 	}
 }
 
@@ -169,7 +169,7 @@ func (c *Client) fetchSectionXML(ctx context.Context, issueDate, section string)
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err == nil {
-		_ = os.WriteFile(cachePath, sectionXML, 0o644)
+		_ = os.WriteFile(cachePath, sectionXML, 0o600)
 	}
 	return sectionXML, nil
 }

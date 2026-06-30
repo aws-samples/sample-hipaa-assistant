@@ -624,7 +624,7 @@ func writeMCPConfig(path string, server map[string]any) int {
 	if err != nil {
 		return fail(err)
 	}
-	if err := os.WriteFile(path, append(out, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(path, append(out, '\n'), 0o600); err != nil {
 		return fail(err)
 	}
 	fmt.Fprintf(os.Stderr, "wrote %s; reload your assistant to pick up the hipaa-assistant tools\n", path)
