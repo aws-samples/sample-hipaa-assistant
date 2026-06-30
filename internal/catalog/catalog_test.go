@@ -36,7 +36,76 @@ func TestControlsWellFormed(t *testing.T) {
 	}
 }
 
-// TestDesignationsMatchRegulation is the credibility guard: every designation
+// TestByCitation covers the lookup used throughout the tool to attach a
+// control's label and designation to a citation: a known citation resolves to
+// its control, and an unknown one reports not-found rather than a zero control.
+func TestByCitation(t *testing.T) {
+	c, ok := ByCitation("164.312(b)")
+	if !ok {
+		t.Fatal("ByCitation(164.312(b)) = not found; want the audit-controls control")
+	}
+	if c.Label != "Audit controls" || c.Section != "164.312" {
+		t.Errorf("ByCitation(164.312(b)) = %q/%q, want Audit controls/164.312", c.Label, c.Section)
+	}
+	if c.Designation != Standard {
+		t.Errorf("164.312(b) designation = %q, want Standard", c.Designation)
+	}
+	if _, ok := ByCitation("164.312(z)(99)"); ok {
+		t.Error("ByCitation of an unknown citation reported found; want not-found")
+	}
+	if _, ok := ByCitation(""); ok {
+		t.Error("ByCitation(\"\") reported found; want not-found")
+	}
+}
+
+// TestFormatSources covers the rendering used in tool output and reports: zero,
+// one, and several sources, joined as "Name (URL); Name (URL)".
+func TestFormatSources(t *testing.T) {
+	if got := FormatSources(nil); got != "" {
+		t.Errorf("FormatSources(nil) = %q, want empty string", got)
+	}
+	one := []Source{{Name: "NIST", URL: "https://example.test/nist"}}
+	if got, want := FormatSources(one), "NIST (https://example.test/nist)"; got != want {
+		t.Errorf("FormatSources(one) = %q, want %q", got, want)
+	}
+	two := []Source{
+		{Name: "A", URL: "https://example.test/a"},
+		{Name: "B", URL: "https://example.test/b"},
+	}
+	if got, want := FormatSources(two), "A (https://example.test/a); B (https://example.test/b)"; got != want {
+		t.Errorf("FormatSources(two) = %q, want %q", got, want)
+	}
+}
+
+// TestGenAIArchitectureSourceWired guards the wiring done for the AWS HIPAA
+// GenAI architecture post: it must be attached to the controls whose mappings
+// that article supplies, so the citation does not silently drop off in a future
+// edit.
+func TestGenAIArchitectureSourceWired(t *testing.T) {
+	const wantURL = "https://aws.amazon.com/blogs/industries/building-a-hipaa-ready-generative-ai-architecture-for-healthcare-on-aws/"
+	wantOn := []string{
+		"164.312(a)(1)", "164.312(a)(2)(iv)", "164.312(b)", "164.312(c)(1)",
+		"164.312(d)", "164.312(e)(1)", "164.312(e)(2)(ii)", "164.308(b)(1)",
+	}
+	for _, citation := range wantOn {
+		c, ok := ByCitation(citation)
+		if !ok {
+			t.Errorf("%s not found in catalog", citation)
+			continue
+		}
+		found := false
+		for _, s := range c.Sources {
+			if s.URL == wantURL {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Errorf("%s is missing the AWS HIPAA GenAI architecture source", citation)
+		}
+	}
+}
+
 // in the catalog must appear in the verbatim CFR text exactly as published.
 // If we mislabel a Required spec as Addressable (or vice versa), this fails.
 func TestDesignationsMatchRegulation(t *testing.T) {

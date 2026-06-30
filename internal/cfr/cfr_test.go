@@ -89,6 +89,70 @@ func TestIssueDateCache(t *testing.T) {
 	}
 }
 
+// TestStripTags covers the tag-stripping branches directly, including the
+// documented edge cases the verbatim-text path relies on: a stray '<' with no
+// closing '>' is left intact (never silently dropped), and multiple/adjacent
+// tags are all removed.
+func TestStripTags(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"<I>x</I>", "x"},
+		{"a <b>c</b> d", "a c d"},
+		{"<E T=\"03\">Encryption</E> (Addressable)", "Encryption (Addressable)"},
+		{"a < b", "a < b"}, // stray '<' with no '>' is preserved
+		{"open <tag no close", "open <tag no close"},
+		{"plain text", "plain text"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := stripTags(c.in); got != c.want {
+			t.Errorf("stripTags(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestSectionSourceURL covers the no-network URL builder used on offline paths
+// (for example the CLI scan output) so it can cite a verifiable source.
+func TestSectionSourceURL(t *testing.T) {
+	cases := map[string]string{
+		"164.312": "https://www.ecfr.gov/current/title-45/section-164.312",
+		"164.308": "https://www.ecfr.gov/current/title-45/section-164.308",
+	}
+	for section, want := range cases {
+		if got := SectionSourceURL(section); got != want {
+			t.Errorf("SectionSourceURL(%q) = %q, want %q", section, got, want)
+		}
+	}
+}
+
+// TestReadIssueDateEmptyFile covers the branch where the cache file exists but
+// holds only whitespace: it must report not-found rather than return a blank
+// date that would later build a malformed URL.
+func TestReadIssueDateEmptyFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "title-45-latest.txt")
+	if err := os.WriteFile(path, []byte("   \n\t"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if date, ok := readIssueDate(path); ok {
+		t.Errorf("readIssueDate of a whitespace-only file = %q,true; want not-found", date)
+	}
+}
+
+// TestNewClient covers the constructor: it must return a usable client with a
+// cache directory under the hipaa-assistant namespace and a bounded HTTP
+// timeout (so a hung eCFR call cannot block the tool indefinitely).
+func TestNewClient(t *testing.T) {
+	c := NewClient()
+	if c == nil {
+		t.Fatal("NewClient returned nil")
+	}
+	if !strings.Contains(c.cacheDir, "hipaa-assistant") {
+		t.Errorf("cacheDir = %q, want it under the hipaa-assistant namespace", c.cacheDir)
+	}
+	if c.httpClient == nil || c.httpClient.Timeout <= 0 {
+		t.Errorf("httpClient must have a positive timeout, got %+v", c.httpClient)
+	}
+}
+
 func TestCitationSourceURL(t *testing.T) {
 	cases := map[string]string{
 		"164.312(b)":           "https://www.ecfr.gov/current/title-45/section-164.312#p-164.312(b)",
