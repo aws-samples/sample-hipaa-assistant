@@ -62,7 +62,9 @@ First release. CFR-grounded HIPAA Security Rule guidance for AWS, in your termin
   whose quote is verbatim in the file (anti-hallucination gate). It defaults to the current Claude Sonnet
   (`us.anthropic.claude-sonnet-4-6`) in `us-east-2` and needs AWS credentials plus Bedrock model access;
   `review-infra` and `report` stay creds-free, and the tool ships no model. The MCP `review_code` tool is
-  assistant-driven (the assistant analyzes the code; the tool supplies the cited concerns).
+  assistant-driven (the assistant analyzes the code; the tool supplies the cited concerns) and applies the
+  same anti-hallucination gate: it reads each cited file and confirms the finding's quote appears verbatim,
+  marking any it cannot find as unverified, so an assistant-path finding cannot rest on a fabricated quote.
 - **Reports** (`report` and `generate_report`) in HTML, Markdown, and CSV with the same columns (Citation,
   Control, Resource, Issue, Recommendation); each citation deep-links to the exact eCFR paragraph, and the
   report runs fully offline. HTML embeds a client-side "Download CSV" button. `report` renders findings JSON

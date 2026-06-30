@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -128,22 +130,37 @@ func TestReviewCodeReturnsCitedChecklist(t *testing.T) {
 	)
 }
 
-// With findings, review_code grounds them into structured, cited output and
-// rejects citations that are not real application-code controls (no fabrication).
-func TestReviewCodeGroundsFindings(t *testing.T) {
+// With findings, review_code verifies each quote against the named file: a
+// finding whose quote is verbatim is grounded into structured, cited output; a
+// recognized citation whose quote is not in the file is marked unverified; and a
+// citation that is not a real application-code control is rejected. Grounding
+// (verbatim CFR) appears only because at least one finding verified.
+func TestReviewCodeVerifiesQuotesAndGrounds(t *testing.T) {
 	cs := session(t, fakeRegulations{section: fixtureSection()})
+	dir := t.TempDir()
+	file := filepath.Join(dir, "client.go")
+	if err := os.WriteFile(file, []byte("cfg := &tls.Config{InsecureSkipVerify: true}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	text, _ := callText(t, cs, "review_code", map[string]any{
 		"findings": []map[string]any{
-			{"citation": "164.312(e)(1)", "location": "client.go:42", "detail": "TLS verification disabled"},
+			// verified: the quote is verbatim in the file
+			{"citation": "164.312(e)(1)", "file": file, "location": "client.go:1", "quote": "InsecureSkipVerify: true", "detail": "TLS verification disabled"},
+			// recognized citation but the quote is not in the file
+			{"citation": "164.312(a)(1)", "file": file, "location": "client.go:9", "quote": "password = \"hunter2\"", "detail": "hardcoded secret"},
+			// not a real application-code control
 			{"citation": "164.999(z)", "location": "x.go:1", "detail": "bogus"},
 		},
 	})
 	wantAll(t, text,
-		"[164.312(e)(1)] client.go:42",
-		"Control:",
-		"TLS verification disabled",
-		"unrecognized: 164.999(z)", // invalid citation flagged, not grounded
-		"Verbatim regulation text:",
+		"1 verified against the source, 2 unverified",
+		"Verified (quote confirmed verbatim",
+		"[164.312(e)(1)] client.go:1",
+		"InsecureSkipVerify: true",
+		"Unverified (",
+		"quote not found verbatim in",
+		"unrecognized: 164.999(z)",
+		"Verbatim regulation text:", // grounded because the first finding verified
 	)
 }
 

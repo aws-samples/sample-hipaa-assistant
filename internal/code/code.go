@@ -90,3 +90,12 @@ func Citations() []string {
 	}
 	return out
 }
+
+// QuoteVerified reports whether quote is non-empty and appears verbatim in src.
+// It is the single anti-hallucination rule shared by both review surfaces: the
+// CLI review drops any finding that fails it, and the MCP review_code tool marks
+// such a finding unverified. Either way, a finding's evidence must be a verbatim
+// substring of the source it cites, so it cannot rest on a fabricated quote.
+func QuoteVerified(src []byte, quote string) bool {
+	return strings.TrimSpace(quote) != "" && strings.Contains(string(src), quote)
+}

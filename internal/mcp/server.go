@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -54,6 +55,8 @@ func New(regs Regulations, retriever retrieval.Retriever) *Server {
 // tagged with the control citation it maps to.
 type codeFinding struct {
 	Citation string `json:"citation" jsonschema:"Control citation: one of 164.312(e)(1), 164.312(a)(2)(iv), 164.312(a)(1), 164.312(b)."`
+	File     string `json:"file,omitempty" jsonschema:"Path to the source file the quote is from, so the tool can read it and confirm the quote is real."`
+	Quote    string `json:"quote,omitempty" jsonschema:"A short snippet copied verbatim from that file as evidence; the tool checks it appears in the file and marks the finding unverified if it cannot."`
 	Location string `json:"location,omitempty" jsonschema:"Where in the code, for example file and line."`
 	Detail   string `json:"detail,omitempty" jsonschema:"What you found and why it is a concern."`
 }
@@ -88,7 +91,7 @@ func (s *Server) MCPServer() *sdk.Server {
 		Description: "Review CloudFormation (JSON or YAML) or Terraform infrastructure-as-code for potential HIPAA Security Rule gaps. Use this for any question about whether infrastructure-as-code is HIPAA-compliant or what its gaps are. Input must be synthesized CloudFormation or Terraform, NOT higher-level source: for AWS CDK or AWS SAM, run `cdk synth` (or `sam build`) first and pass the generated templates from cdk.out/ (or .aws-sam/), rather than reading the CDK/SAM source. Reviewing the source by hand bypasses this deterministic, cited scanner. Returns advisory, cited findings with concrete remediation and the verbatim regulation. Not a guarantee of compliance."},
 		s.scanIaC)
 	sdk.AddTool(srv, &sdk.Tool{Name: "review_code",
-		Description: "Review application source for HIPAA Security Rule issues. Use this before answering any question about whether code is HIPAA-compliant or what to check in code that may handle ePHI. Call with no arguments to get the cited concerns to check (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs); you perform the analysis, then call again with findings (each tagged with a control citation) to return them as structured, cited findings with verbatim CFR. Advisory; apply judgment about whether a code path actually handles ePHI; not a guarantee of compliance."},
+		Description: "Review application source for HIPAA Security Rule issues. Use this before answering any question about whether code is HIPAA-compliant or what to check in code that may handle ePHI. Call with no arguments to get the cited concerns to check (disabled TLS verification, weak cryptography, hardcoded credentials, ePHI written to logs); you perform the analysis, then call again with findings (each tagged with a control citation, the file path, and a short quote copied verbatim from that file) to return them as structured, cited findings with verbatim CFR. The tool reads each file and confirms the quote appears in it, marking any it cannot find as unverified, so a finding cannot rest on a fabricated quote. Advisory; apply judgment about whether a code path actually handles ePHI; not a guarantee of compliance."},
 		s.reviewCode)
 	sdk.AddTool(srv, &sdk.Tool{Name: "generate_report",
 		Description: "Generate a shareable HIPAA Security Rule findings report (Markdown) from CloudFormation or Terraform: a table of findings (citation, control, resource, issue, recommendation) with each citation linking to the eCFR paragraph, ready to hand to a compliance officer. For HTML or CSV output, use the CLI: 'hipaa-assistant report --format html|csv'."},
@@ -212,14 +215,19 @@ func (s *Server) generateReport(ctx context.Context, _ *sdk.CallToolRequest, in 
 
 // reviewCode grounds the assistant's code review. With no findings it returns
 // the cited checklist of concerns to look for; with findings it returns them as
-// structured, cited output, validating each citation against a real control.
+// structured, cited output, validating each citation against a real control AND
+// verifying each finding's quote appears verbatim in the named file. Findings
+// whose quote cannot be confirmed are reported as unverified and kept out of the
+// grounded set, so a finding cannot rest on a fabricated quote.
 func (s *Server) reviewCode(ctx context.Context, _ *sdk.CallToolRequest, in reviewCodeArgs) (*sdk.CallToolResult, any, error) {
 	var b strings.Builder
 	sections := newSectionSet()
 
 	if len(in.Findings) == 0 {
 		fmt.Fprintf(&b, "%s\n\nReview the application source for these HIPAA Security Rule concerns, then call review_code "+
-			"again with the issues you find (each tagged with its control citation) to ground them:\n", disclaimer)
+			"again with the issues you find. For each, give its control citation, the file path, and a short quote copied "+
+			"verbatim from that file as evidence. The tool confirms each quote appears in the file and marks any it cannot "+
+			"find as unverified:\n", disclaimer)
 		for _, c := range code.Concerns() {
 			fmt.Fprintf(&b, "\n[%s] %s\n  Look for: %s\n", c.Citation, c.Topic, c.LookFor)
 			sections.addCitation(c.Citation)
@@ -228,22 +236,79 @@ func (s *Server) reviewCode(ctx context.Context, _ *sdk.CallToolRequest, in revi
 		return text(b.String()), nil, nil
 	}
 
-	fmt.Fprintf(&b, "%s\n\n%d code finding(s), grounded to the HIPAA Security Rule:\n", disclaimer, len(in.Findings))
+	// Verify each finding's quote against the file it cites. Cache file reads so
+	// several findings in one file cost one read; nil marks an unreadable path.
+	fileCache := map[string][]byte{}
+	readFile := func(path string) ([]byte, bool) {
+		if path == "" {
+			return nil, false
+		}
+		if data, seen := fileCache[path]; seen {
+			return data, data != nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			fileCache[path] = nil
+			return nil, false
+		}
+		fileCache[path] = data
+		return data, true
+	}
+
+	var verified, unverified strings.Builder
+	nVerified, nUnverified := 0, 0
 	for _, f := range in.Findings {
 		concern, ok := code.ConcernByCitation(f.Citation)
 		if !ok {
-			fmt.Fprintf(&b, "\n[unrecognized: %s] %s\n  %s\n  Note: not a recognized application-code control. Use one of: %s.\n",
+			nUnverified++
+			fmt.Fprintf(&unverified, "\n[unrecognized: %s] %s\n  %s\n  Note: not a recognized application-code control. Use one of: %s.\n",
 				f.Citation, f.Location, f.Detail, strings.Join(code.Citations(), ", "))
 			continue
 		}
-		fmt.Fprintf(&b, "\n[%s] %s", f.Citation, f.Location)
+
+		src, haveFile := readFile(f.File)
+		quoteOK := haveFile && code.QuoteVerified(src, f.Quote)
+		entry := &verified
+		if !quoteOK {
+			entry = &unverified
+		}
+
+		fmt.Fprintf(entry, "\n[%s] %s", f.Citation, f.Location)
 		if control, ok := catalog.ByCitation(f.Citation); ok {
-			fmt.Fprintf(&b, "\n  Concern: %s\n  Control: %s (%s)\n", concern.Topic, control.Label, control.Designation)
+			fmt.Fprintf(entry, "\n  Concern: %s\n  Control: %s (%s)", concern.Topic, control.Label, control.Designation)
 		}
-		if strings.TrimSpace(f.Detail) != "" {
-			fmt.Fprintf(&b, "  Detail: %s\n", f.Detail)
+		if q := strings.TrimSpace(f.Quote); q != "" {
+			fmt.Fprintf(entry, "\n  Quote: %s", q)
 		}
-		sections.addCitation(f.Citation)
+		if d := strings.TrimSpace(f.Detail); d != "" {
+			fmt.Fprintf(entry, "\n  Detail: %s", d)
+		}
+		if quoteOK {
+			nVerified++
+			sections.addCitation(f.Citation) // ground (show verbatim CFR) only for verified findings
+		} else {
+			nUnverified++
+			switch {
+			case f.File == "":
+				fmt.Fprint(entry, "\n  Unverified: no file given to confirm the quote.")
+			case !haveFile:
+				fmt.Fprintf(entry, "\n  Unverified: could not read %s.", f.File)
+			case strings.TrimSpace(f.Quote) == "":
+				fmt.Fprintf(entry, "\n  Unverified: no quote given to confirm against %s.", f.File)
+			default:
+				fmt.Fprintf(entry, "\n  Unverified: quote not found verbatim in %s.", f.File)
+			}
+		}
+		fmt.Fprintln(entry)
+	}
+
+	fmt.Fprintf(&b, "%s\n\nReviewed %d code finding(s): %d verified against the source, %d unverified.\n",
+		disclaimer, len(in.Findings), nVerified, nUnverified)
+	if nVerified > 0 {
+		fmt.Fprintf(&b, "\nVerified (quote confirmed verbatim in the file):\n%s", verified.String())
+	}
+	if nUnverified > 0 {
+		fmt.Fprintf(&b, "\nUnverified (re-read the file and quote the exact text, or drop the finding):\n%s", unverified.String())
 	}
 	s.appendGrounding(ctx, &b, sections.order)
 	return text(b.String()), nil, nil
