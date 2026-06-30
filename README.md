@@ -112,25 +112,6 @@ It does not interpret the regulation or determine compliance. Pair it with the
 [AWS Config HIPAA conformance pack](https://docs.aws.amazon.com/config/latest/developerguide/operational-best-practices-for-hipaa_security.html)
 and [AWS Security Hub](https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub.html) for continuous coverage of deployed resources.
 
-```text
-  Terminal (CLI)                 AI assistant (Kiro, Claude, ...)
-  review-infra                   MCP tools: review_infra,
-  review-code                    review_code, get_regulation,
-  report                         find_controls, ...
-        \                                /
-         \______________________________/
-                       |
-                       v
-        +-------------------------------------+
-        |   hipaa-assistant cited core (Go)   |
-        |   HIPAA control catalog             |
-        |   IaC + application-code analysis   |
-        +-------------------------------------+
-                       |
-                       v
-        verbatim eCFR text  (fetched live, then cached)
-```
-
 ## Advanced usage
 
 ### Gate a CI build
